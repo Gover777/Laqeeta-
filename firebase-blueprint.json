@@ -32,6 +32,231 @@
         "createdAt": { "type": "string", "description": "Creation ISO timestamp", "maxLength": 40 }
       },
       "required": ["title", "kind", "category", "governorate", "city", "eventDate", "status", "publicDescription", "ownerId", "ownerName", "createdAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Probabilistic match candidate linking a lost report and a found report without exposing PII",
+      "type": "object",
+      "properties": {
+        "lostReportId": { "type": "string", "maxLength": 128 },
+        "foundReportId": { "type": "string", "maxLength": 128 },
+        "lostOwnerId": { "type": "string", "maxLength": 128 },
+        "foundOwnerId": { "type": "string", "maxLength": 128 },
+        "participants": { "type": "array", "description": "Two participant UIDs" },
+        "level": { "type": "string", "enum": ["high", "possible", "needs_review"] },
+        "reasons": { "type": "array", "description": "Human-readable Arabic match reasons" },
+        "score": { "type": "number", "description": "Internal sorting score" },
+        "status": { "type": "string", "enum": ["active", "contact_requested", "dismissed", "closed"] },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["lostReportId", "foundReportId", "lostOwnerId", "foundOwnerId", "participants", "level", "reasons", "status", "createdAt", "updatedAt"]
+    },
+    "ContactRequest": {
+      "title": "ContactRequest",
+      "description": "Privacy-preserving request to initiate recovery communication",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "maxLength": 260 },
+        "lostReportId": { "type": "string", "maxLength": 128 },
+        "foundReportId": { "type": "string", "maxLength": 128 },
+        "targetReportId": { "type": "string", "maxLength": 128 },
+        "targetReportTitle": { "type": "string", "maxLength": 150 },
+        "targetReportKind": { "type": "string", "enum": ["lost", "found"] },
+        "requesterId": { "type": "string", "maxLength": 128 },
+        "requesterAlias": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "recipientAlias": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "participants": { "type": "array", "description": "Requester and recipient UIDs" },
+        "initialNote": { "type": "string", "minLength": 5, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "rejectionCount": { "type": "number" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "respondedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["targetReportId", "targetReportTitle", "targetReportKind", "requesterId", "requesterAlias", "recipientId", "recipientAlias", "participants", "initialNote", "status", "rejectionCount", "createdAt", "updatedAt"]
+    },
+    "RecoveryCase": {
+      "title": "RecoveryCase",
+      "description": "8-stage recovery lifecycle record connecting loser and finder",
+      "type": "object",
+      "properties": {
+        "lostReportId": { "type": "string", "maxLength": 128 },
+        "foundReportId": { "type": "string", "maxLength": 128 },
+        "contactRequestId": { "type": "string", "maxLength": 128 },
+        "loserId": { "type": "string", "maxLength": 128 },
+        "finderId": { "type": "string", "maxLength": 128 },
+        "participants": { "type": "array" },
+        "loserAlias": { "type": "string", "maxLength": 100 },
+        "finderAlias": { "type": "string", "maxLength": 100 },
+        "itemTitle": { "type": "string", "maxLength": 150 },
+        "itemCategory": { "type": "string", "maxLength": 100 },
+        "governorate": { "type": "string", "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 150 },
+        "isSensitiveItem": { "type": "boolean" },
+        "stage": {
+          "type": "string",
+          "enum": ["potential_match", "contact_requested", "contact_accepted", "chatting", "verification", "handover_arranged", "handover_confirmation", "completed"]
+        },
+        "status": { "type": "string", "enum": ["active", "paused_safety", "completed", "closed"] },
+        "verificationStatus": { "type": "string", "enum": ["not_started", "in_progress", "verified", "failed", "admin_review"] },
+        "handoverCodeVerified": { "type": "boolean" },
+        "loserConfirmedReceipt": { "type": "boolean" },
+        "finderConfirmedDelivery": { "type": "boolean" },
+        "stageHistory": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
+        "completedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["loserId", "finderId", "participants", "itemTitle", "stage", "status", "verificationStatus", "handoverCodeVerified", "loserConfirmedReceipt", "finderConfirmedDelivery", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private recovery chat thread between two verified participants",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "maxLength": 128 },
+        "itemTitle": { "type": "string", "maxLength": 150 },
+        "itemKind": { "type": "string", "enum": ["lost", "found"] },
+        "participants": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "awaiting_reply", "awaiting_verification", "awaiting_handover", "completed", "closed", "paused"] },
+        "lastMessageText": { "type": "string", "maxLength": 300 },
+        "lastMessageAt": { "type": "string", "maxLength": 40 },
+        "retentionUntil": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["caseId", "itemTitle", "participants", "status", "retentionUntil", "createdAt", "updatedAt"]
+    },
+    "ConversationParticipant": {
+      "title": "ConversationParticipant",
+      "description": "Participant membership and read/archive state inside a conversation",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["loser", "finder"] },
+        "alias": { "type": "string", "maxLength": 100 },
+        "joinedAt": { "type": "string", "maxLength": 40 },
+        "lastReadAt": { "type": "string", "maxLength": 40 },
+        "isArchived": { "type": "boolean" }
+      },
+      "required": ["userId", "role", "alias", "joinedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual user or automated system message inside a private conversation",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderAlias": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "enum": ["user", "system"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "readBy": { "type": "array" },
+        "isHidden": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["senderId", "senderAlias", "type", "body", "readBy", "createdAt"]
+    },
+    "OwnershipVerification": {
+      "title": "OwnershipVerification",
+      "description": "Multi-question private ownership verification workflow for a recovery case",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "maxLength": 128 },
+        "loserId": { "type": "string", "maxLength": 128 },
+        "finderId": { "type": "string", "maxLength": 128 },
+        "participants": { "type": "array" },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "verified", "failed", "admin_review"] },
+        "questions": { "type": "array" },
+        "answeredCount": { "type": "number" },
+        "finderDecisionNote": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["caseId", "loserId", "finderId", "participants", "status", "questions", "answeredCount", "updatedAt"]
+    },
+    "Handover": {
+      "title": "Handover",
+      "description": "Safe handover arrangement details in public or official place",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "maxLength": 128 },
+        "loserId": { "type": "string", "maxLength": 128 },
+        "finderId": { "type": "string", "maxLength": 128 },
+        "participants": { "type": "array" },
+        "placeType": { "type": "string", "enum": ["public_place", "approved_point", "student_affairs", "official_entity"] },
+        "locationName": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "scheduledAt": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "acceptedByLoser": { "type": "boolean" },
+        "acceptedByFinder": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "agreed", "code_issued", "code_verified", "completed"] },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["caseId", "loserId", "finderId", "participants", "placeType", "locationName", "scheduledAt", "status", "updatedAt"]
+    },
+    "VerificationCode": {
+      "title": "VerificationCode",
+      "description": "Expiring single-use SHA-256 hashed pickup confirmation code isolated from the deliverer",
+      "type": "object",
+      "properties": {
+        "caseId": { "type": "string", "maxLength": 128 },
+        "loserId": { "type": "string", "maxLength": 128 },
+        "finderId": { "type": "string", "maxLength": 128 },
+        "codeHashB64": { "type": "string", "maxLength": 128 },
+        "salt": { "type": "string", "maxLength": 64 },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "attemptsCount": { "type": "number" },
+        "maxAttempts": { "type": "number" },
+        "used": { "type": "boolean" },
+        "revoked": { "type": "boolean" }
+      },
+      "required": ["caseId", "loserId", "finderId", "expiresAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Privacy-safe in-app notification for recovery lifecycle events",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "maxLength": 50 },
+        "title": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "isRead": { "type": "boolean" },
+        "relatedCaseId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["userId", "actorId", "type", "title", "summary", "isRead", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Abuse or security report submitted by a verified participant",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reportedUserId": { "type": "string", "maxLength": 128 },
+        "caseId": { "type": "string", "maxLength": 128 },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "enum": ["harassment", "scam", "personal_info", "fake_claim", "unsafe_handover", "other"] },
+        "details": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "severity": { "type": "string", "enum": ["normal", "high"] },
+        "status": { "type": "string", "enum": ["open", "under_review", "resolved"] },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["reporterId", "reason", "details", "severity", "status", "createdAt"]
+    },
+    "Block": {
+      "title": "Block",
+      "description": "Mutual communication block record between two users",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string", "maxLength": 128 },
+        "blockedId": { "type": "string", "maxLength": 128 },
+        "caseId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["blockerId", "blockedId", "createdAt"]
     }
   },
   "firestore": {
@@ -42,6 +267,54 @@
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/ReportItem" },
       "description": "Public lost and found reports without PII"
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Probabilistic matches between lost and found reports"
+    },
+    "/contactRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ContactRequest" },
+      "description": "Contact initiation requests with anti-spam and rejection limits"
+    },
+    "/recoveryCases/{caseId}": {
+      "schema": { "$ref": "#/entities/RecoveryCase" },
+      "description": "8-stage recovery lifecycle cases"
+    },
+    "/recoveryCases/{caseId}/secrets/{secretDocId}": {
+      "schema": { "$ref": "#/entities/VerificationCode" },
+      "description": "Isolated handover verification secret and attempt metadata"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private recovery conversations"
+    },
+    "/conversations/{conversationId}/participants/{userId}": {
+      "schema": { "$ref": "#/entities/ConversationParticipant" },
+      "description": "Participant state inside conversation"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Persistent real-time messages and system events"
+    },
+    "/ownershipVerifications/{caseId}": {
+      "schema": { "$ref": "#/entities/OwnershipVerification" },
+      "description": "Private multi-question ownership verification records"
+    },
+    "/handovers/{caseId}": {
+      "schema": { "$ref": "#/entities/Handover" },
+      "description": "Public handover scheduling records"
+    },
+    "/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped recovery lifecycle notifications"
+    },
+    "/safetyReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "User safety and abuse escalation reports"
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/Block" },
+      "description": "User block records enforced across messaging and requests"
     }
   }
 }

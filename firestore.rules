@@ -8,7 +8,7 @@ service cloud.firestore {
 
     // Hardened Global Primitives
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -29,6 +29,11 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBlocked(u1, u2) {
+      return exists(/databases/$(database)/documents/blocks/$(u1 + '__' + u2))
+        || exists(/databases/$(database)/documents/blocks/$(u2 + '__' + u1));
     }
 
     // Validation Blueprint: UserProfile
@@ -110,6 +115,402 @@ service cloud.firestore {
       allow delete: if isValidId(reportId)
         && isVerifiedEmail()
         && existing().ownerId == request.auth.uid;
+    }
+
+    // Smart Matches Collection (Only between two distinct report owners)
+    match /matches/{matchId} {
+      allow get: if isValidId(matchId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isValidId(matchId)
+        && isVerifiedEmail()
+        && incoming().participants is list
+        && incoming().participants.size() == 2
+        && request.auth.uid in incoming().participants
+        && incoming().lostOwnerId is string && incoming().foundOwnerId is string
+        && incoming().lostOwnerId != incoming().foundOwnerId
+        && incoming().lostOwnerId in incoming().participants
+        && incoming().foundOwnerId in incoming().participants
+        && incoming().level in ['high', 'possible', 'needs_review']
+        && incoming().status in ['active', 'contact_requested', 'dismissed', 'closed']
+        && incoming().reasons is list
+        && incoming().score is number;
+      allow update: if isValidId(matchId)
+        && isVerifiedEmail()
+        && request.auth.uid in existing().participants
+        && incoming().lostReportId == existing().lostReportId
+        && incoming().foundReportId == existing().foundReportId
+        && incoming().lostOwnerId == existing().lostOwnerId
+        && incoming().foundOwnerId == existing().foundOwnerId
+        && incoming().participants == existing().participants
+        && incoming().level in ['high', 'possible', 'needs_review']
+        && incoming().status in ['active', 'contact_requested', 'dismissed', 'closed']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'level', 'reasons', 'score', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Contact Requests Collection (Anti-spam, block enforcement, no self-approval)
+    match /contactRequests/{requestId} {
+      allow get: if isValidId(requestId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isValidId(requestId)
+        && isVerifiedEmail()
+        && incoming().requesterId == request.auth.uid
+        && incoming().recipientId is string
+        && incoming().recipientId != request.auth.uid
+        && incoming().participants is list && incoming().participants.size() == 2
+        && incoming().requesterId in incoming().participants
+        && incoming().recipientId in incoming().participants
+        && !isBlocked(incoming().requesterId, incoming().recipientId)
+        && incoming().status == 'pending'
+        && incoming().rejectionCount == 0
+        && incoming().targetReportKind in ['lost', 'found']
+        && incoming().targetReportTitle is string && incoming().targetReportTitle.size() <= 150
+        && incoming().requesterAlias is string && incoming().requesterAlias.size() >= 1 && incoming().requesterAlias.size() <= 100
+        && incoming().recipientAlias is string && incoming().recipientAlias.size() >= 1 && incoming().recipientAlias.size() <= 100
+        && incoming().initialNote is string && incoming().initialNote.size() >= 5 && incoming().initialNote.size() <= 500;
+      allow update: if isValidId(requestId)
+        && isVerifiedEmail()
+        && request.auth.uid in existing().participants
+        && incoming().requesterId == existing().requesterId
+        && incoming().recipientId == existing().recipientId
+        && incoming().participants == existing().participants
+        && incoming().targetReportId == existing().targetReportId
+        && (
+          (request.auth.uid == existing().requesterId
+            && existing().status == 'pending'
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          || (request.auth.uid == existing().recipientId
+            && existing().status == 'pending'
+            && incoming().status in ['accepted', 'rejected']
+            && incoming().rejectionCount >= existing().rejectionCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionCount', 'respondedAt', 'updatedAt']))
+          || (request.auth.uid == existing().requesterId
+            && existing().status in ['cancelled', 'rejected']
+            && existing().rejectionCount < 2
+            && !isBlocked(existing().requesterId, existing().recipientId)
+            && incoming().status == 'pending'
+            && incoming().initialNote is string && incoming().initialNote.size() >= 5 && incoming().initialNote.size() <= 500
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'initialNote', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // Recovery Cases Collection (Strict 8-stage sequential enforcement & dual confirmation)
+    match /recoveryCases/{caseId} {
+      allow get: if isValidId(caseId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isValidId(caseId)
+        && isVerifiedEmail()
+        && incoming().participants is list && incoming().participants.size() == 2
+        && request.auth.uid in incoming().participants
+        && incoming().loserId is string && incoming().finderId is string
+        && incoming().loserId != incoming().finderId
+        && incoming().loserId in incoming().participants
+        && incoming().finderId in incoming().participants
+        && !isBlocked(incoming().loserId, incoming().finderId)
+        && incoming().stage == 'chatting'
+        && incoming().status == 'active'
+        && incoming().verificationStatus == 'not_started'
+        && incoming().handoverCodeVerified == false
+        && incoming().loserConfirmedReceipt == false
+        && incoming().finderConfirmedDelivery == false;
+      allow update: if isValidId(caseId)
+        && isVerifiedEmail()
+        && request.auth.uid in existing().participants
+        && incoming().loserId == existing().loserId
+        && incoming().finderId == existing().finderId
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().stage in [
+          'potential_match', 'contact_requested', 'contact_accepted', 'chatting',
+          'verification', 'handover_arranged', 'handover_confirmation', 'completed'
+        ]
+        && incoming().status in ['active', 'paused_safety', 'completed', 'closed']
+        && incoming().verificationStatus in ['not_started', 'in_progress', 'verified', 'failed', 'admin_review']
+        // Cannot enter handover or confirmation stages unless ownership verification succeeded
+        && (!(incoming().stage in ['handover_arranged', 'handover_confirmation', 'completed']) || incoming().verificationStatus == 'verified')
+        // Verification status can only transition to verified by finder when >=2 questions answered
+        && (incoming().verificationStatus == existing().verificationStatus
+          || incoming().verificationStatus in ['in_progress', 'failed', 'admin_review']
+          || (incoming().verificationStatus == 'verified'
+              && request.auth.uid == existing().finderId
+              && get(/databases/$(database)/documents/ownershipVerifications/$(caseId)).data.answeredCount >= 2))
+        // Handover code verification can only be marked true after server-verified code secret was consumed
+        && (incoming().handoverCodeVerified == existing().handoverCodeVerified
+          || (incoming().handoverCodeVerified == true
+              && existing().verificationStatus == 'verified'
+              && get(/databases/$(database)/documents/recoveryCases/$(caseId)/secrets/meta).data.used == true))
+        // Confirmations require verified ownership + verified handover code, and only by respective owner
+        && (incoming().loserConfirmedReceipt == existing().loserConfirmedReceipt
+          || (request.auth.uid == existing().loserId
+              && incoming().loserConfirmedReceipt == true
+              && existing().verificationStatus == 'verified'
+              && existing().handoverCodeVerified == true))
+        && (incoming().finderConfirmedDelivery == existing().finderConfirmedDelivery
+          || (request.auth.uid == existing().finderId
+              && incoming().finderConfirmedDelivery == true
+              && existing().verificationStatus == 'verified'
+              && existing().handoverCodeVerified == true))
+        // Case completion requires BOTH parties to confirm
+        && (incoming().status != 'completed' && incoming().stage != 'completed'
+          || (incoming().loserConfirmedReceipt == true
+              && incoming().finderConfirmedDelivery == true
+              && incoming().verificationStatus == 'verified'
+              && incoming().handoverCodeVerified == true));
+      allow delete: if false;
+
+      // Secret Code Document (ONLY readable by receiver/loserId — deliverer/finderId can NEVER read it!)
+      match /secrets/code {
+        allow get: if isValidId(caseId)
+          && isSignedIn()
+          && (
+            (resource == null && get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.loserId == request.auth.uid)
+            || (resource != null && existing().loserId == request.auth.uid)
+          );
+        allow list: if false;
+        allow create, update: if isValidId(caseId)
+          && isVerifiedEmail()
+          && get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.loserId == request.auth.uid
+          && get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.verificationStatus == 'verified'
+          && incoming().caseId == caseId
+          && incoming().loserId == request.auth.uid
+          && incoming().finderId == get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.finderId
+          && incoming().codeHashB64 is string && incoming().codeHashB64.size() >= 32
+          && incoming().salt is string && incoming().salt.size() >= 8
+          && incoming().expiresAt is timestamp && incoming().expiresAt > request.time
+          && incoming().revoked is bool;
+        allow delete: if false;
+      }
+
+      // Code Verification Metadata (No secret code or hash inside; tracks attempts, expiry, single-use)
+      match /secrets/meta {
+        allow get: if isValidId(caseId)
+          && isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.participants;
+        allow list: if false;
+        allow create: if isValidId(caseId)
+          && isVerifiedEmail()
+          && get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.loserId == request.auth.uid
+          && get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.verificationStatus == 'verified'
+          && incoming().keys().hasAll(['caseId', 'loserId', 'finderId', 'attemptsCount', 'maxAttempts', 'used', 'revoked', 'expiresAt'])
+          && incoming().keys().hasOnly(['caseId', 'loserId', 'finderId', 'attemptsCount', 'maxAttempts', 'used', 'revoked', 'expiresAt', 'issuedAt'])
+          && incoming().attemptsCount == 0
+          && incoming().maxAttempts == 5
+          && incoming().used == false
+          && incoming().revoked == false
+          && incoming().expiresAt is timestamp && incoming().expiresAt > request.time;
+        allow update: if isValidId(caseId)
+          && isVerifiedEmail()
+          && (
+            // Receiver re-issuing or revoking code
+            (get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.loserId == request.auth.uid
+              && incoming().loserId == existing().loserId
+              && incoming().finderId == existing().finderId
+              && incoming().used == false
+              && incoming().attemptsCount == 0
+              && incoming().maxAttempts == 5)
+            // Deliverer incrementing attempt counter prior to hash verification
+            || (get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.finderId == request.auth.uid
+              && existing().used == false
+              && existing().revoked == false
+              && existing().attemptsCount < existing().maxAttempts
+              && request.time < existing().expiresAt
+              && incoming().attemptsCount == existing().attemptsCount + 1
+              && incoming().used == false
+              && incoming().diff(existing()).affectedKeys().hasOnly(['attemptsCount', 'lastAttemptAt']))
+            // Deliverer verifying code hash via server-side SHA-256 against isolated /secrets/code
+            || (get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.finderId == request.auth.uid
+              && existing().used == false
+              && existing().revoked == false
+              && existing().attemptsCount <= existing().maxAttempts
+              && request.time < existing().expiresAt
+              && incoming().used == true
+              && incoming().lastAttemptCode is string && incoming().lastAttemptCode.size() == 6
+              && incoming().diff(existing()).affectedKeys().hasOnly(['used', 'verifiedAt', 'lastAttemptCode'])
+              && get(/databases/$(database)/documents/recoveryCases/$(caseId)/secrets/code).data.revoked == false
+              && hashing.sha256((get(/databases/$(database)/documents/recoveryCases/$(caseId)/secrets/code).data.salt + ':' + incoming().lastAttemptCode).toUtf8()).toBase64()
+                 == get(/databases/$(database)/documents/recoveryCases/$(caseId)/secrets/code).data.codeHashB64)
+          );
+        allow delete: if false;
+      }
+    }
+
+    // Conversations Collection (Strict participant isolation)
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isValidId(conversationId)
+        && isVerifiedEmail()
+        && incoming().participants is list && incoming().participants.size() == 2
+        && request.auth.uid in incoming().participants
+        && !isBlocked(incoming().participants[0], incoming().participants[1])
+        && incoming().status in ['active', 'awaiting_reply', 'awaiting_verification', 'awaiting_handover', 'completed', 'closed', 'paused']
+        && incoming().retentionUntil is string;
+      allow update: if isValidId(conversationId)
+        && isVerifiedEmail()
+        && request.auth.uid in existing().participants
+        && incoming().participants == existing().participants
+        && incoming().caseId == existing().caseId
+        && incoming().createdAt == existing().createdAt
+        && incoming().status in ['active', 'awaiting_reply', 'awaiting_verification', 'awaiting_handover', 'completed', 'closed', 'paused']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'archivedBy', 'lastMessageText', 'lastMessageAt', 'lastMessageSenderId', 'unreadCounts', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /participants/{participantId} {
+        allow get, list: if isValidId(conversationId)
+          && isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+        allow create: if isValidId(conversationId)
+          && isVerifiedEmail()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && incoming().userId == participantId;
+        allow update: if isValidId(conversationId)
+          && isVerifiedEmail()
+          && request.auth.uid == participantId
+          && incoming().userId == existing().userId;
+        allow delete: if false;
+      }
+
+      match /messages/{messageId} {
+        allow get, list: if isValidId(conversationId)
+          && isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
+        allow create: if isValidId(conversationId)
+          && isVerifiedEmail()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && (
+            // System automated messages allowed during active case transitions
+            (incoming().type == 'system' && incoming().senderId == 'system')
+            // User messages forbidden if paused, closed, or blocked
+            || (incoming().type == 'user'
+              && incoming().senderId == request.auth.uid
+              && get(/databases/$(database)/documents/conversations/$(conversationId)).data.status != 'paused'
+              && get(/databases/$(database)/documents/conversations/$(conversationId)).data.status != 'closed'
+              && !isBlocked(
+                get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants[0],
+                get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants[1]
+              ))
+          )
+          && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 1500
+          && incoming().readBy is list;
+        allow update: if isValidId(conversationId)
+          && isVerifiedEmail()
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants
+          && incoming().senderId == existing().senderId
+          && incoming().type == existing().type
+          && incoming().body == existing().body
+          && incoming().createdAt == existing().createdAt
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['readBy'])
+            || (request.auth.uid == existing().senderId && incoming().diff(existing()).affectedKeys().hasOnly(['isHidden']))
+          );
+        allow delete: if false;
+      }
+    }
+
+    // Ownership Verifications Collection
+    match /ownershipVerifications/{caseId} {
+      allow get: if isValidId(caseId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isValidId(caseId)
+        && isVerifiedEmail()
+        && request.auth.uid in incoming().participants
+        && incoming().caseId == caseId
+        && incoming().status == 'not_started'
+        && incoming().questions is list
+        && incoming().answeredCount == 0;
+      allow update: if isValidId(caseId)
+        && isVerifiedEmail()
+        && request.auth.uid in existing().participants
+        && incoming().caseId == existing().caseId
+        && incoming().loserId == existing().loserId
+        && incoming().finderId == existing().finderId
+        && incoming().participants == existing().participants
+        && incoming().status in ['not_started', 'in_progress', 'verified', 'failed', 'admin_review']
+        && incoming().questions is list
+        && incoming().answeredCount is number
+        // Prevent verifying ownership unless at least 2 questions are answered AND decided by finder
+        && (incoming().status != 'verified' || (request.auth.uid == existing().finderId && incoming().answeredCount >= 2));
+      allow delete: if false;
+    }
+
+    // Handovers Collection (Requires completed ownership verification)
+    match /handovers/{caseId} {
+      allow get: if isValidId(caseId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid in existing().participants);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create, update: if isValidId(caseId)
+        && isVerifiedEmail()
+        && request.auth.uid in incoming().participants
+        && get(/databases/$(database)/documents/recoveryCases/$(caseId)).data.verificationStatus == 'verified'
+        && incoming().caseId == caseId
+        && incoming().placeType in ['public_place', 'approved_point', 'student_affairs', 'official_entity']
+        && incoming().locationName is string && incoming().locationName.size() >= 3 && incoming().locationName.size() <= 200
+        && incoming().scheduledAt is string && incoming().scheduledAt.size() >= 4 && incoming().scheduledAt.size() <= 64
+        && incoming().status in ['pending', 'agreed', 'code_issued', 'code_verified', 'completed'];
+      allow delete: if false;
+    }
+
+    // Notifications Collection (Strictly owner-readable)
+    match /notifications/{notifId} {
+      allow get, list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isVerifiedEmail()
+        && incoming().actorId == request.auth.uid
+        && incoming().userId is string && incoming().userId.size() <= 128
+        && incoming().title is string && incoming().title.size() <= 160
+        && incoming().summary is string && incoming().summary.size() <= 300
+        && incoming().isRead == false;
+      allow update: if isVerifiedEmail()
+        && existing().userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if false;
+    }
+
+    // Safety Reports Collection (NEVER blocked by user blocks!)
+    match /safetyReports/{reportId} {
+      allow get, list: if isSignedIn() && resource.data.reporterId == request.auth.uid;
+      allow create: if isValidId(reportId)
+        && isVerifiedEmail()
+        && incoming().reporterId == request.auth.uid
+        && incoming().reason in ['harassment', 'scam', 'personal_info', 'fake_claim', 'unsafe_handover', 'other']
+        && incoming().details is string && incoming().details.size() >= 5 && incoming().details.size() <= 1000
+        && incoming().severity in ['normal', 'high']
+        && incoming().status == 'open';
+      allow update, delete: if false;
+    }
+
+    // Blocks Collection
+    match /blocks/{blockId} {
+      allow get: if isValidId(blockId)
+        && isSignedIn()
+        && (resource == null || request.auth.uid == existing().blockerId || request.auth.uid == existing().blockedId);
+      allow list: if isSignedIn()
+        && (request.auth.uid == resource.data.blockerId || request.auth.uid == resource.data.blockedId);
+      allow create: if isValidId(blockId)
+        && isVerifiedEmail()
+        && blockId == (request.auth.uid + '__' + incoming().blockedId)
+        && incoming().blockerId == request.auth.uid
+        && incoming().blockedId is string
+        && incoming().blockedId != request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(blockId)
+        && isVerifiedEmail()
+        && existing().blockerId == request.auth.uid;
     }
 
     // Deprecated Reviews Collection (Rating system removed)

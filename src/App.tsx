@@ -48,7 +48,11 @@ import {
   Layers,
   UserPlus,
   LogIn,
-  Info
+  Info,
+  Bell,
+  History,
+  Send,
+  ShieldAlert
 } from 'lucide-react';
 import {
   auth,
@@ -77,32 +81,40 @@ import {
   where,
   onSnapshot
 } from 'firebase/firestore';
+import {
+  AppNotification,
+  BlockRecord,
+  ContactRequest,
+  Conversation,
+  MatchRecord,
+  RecoveryCase,
+  ReportItem,
+  UserProfile,
+} from './types/recovery';
+import {
+  closeOwnedReport,
+  closeOwnedReportInCase,
+  sendContactRequest,
+  submitSafetyReport,
+  subscribeBlocksMade,
+  subscribeBlocksReceived,
+  subscribeContactRequests,
+  subscribeConversations,
+  subscribeMatches,
+  subscribeNotifications,
+  subscribeRecoveryCases,
+  syncMatchesForCurrentUser,
+} from './services/recoveryService';
+import { ChatWorkspace } from './components/ChatWorkspace';
+import {
+  ContactRequestsPage,
+  MatchesPage,
+  NotificationsPage,
+  RecoveryCasesPage,
+} from './components/RecoveryHubPages';
+import { ContactRequestModal, SafetyReportModal } from './components/RecoveryModals';
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
-
-
-interface UserProfile {
-  id: string;
-  name: string;
-  email: string;
-  isVerified: boolean;
-  dateJoined: string;
-}
-
-interface ReportItem {
-  id: string;
-  title: string;
-  kind: 'lost' | 'found';
-  category: string;
-  governorate: string;
-  city: string;
-  eventDate: string;
-  status: 'published' | 'closed' | 'pending';
-  publicDescription: string;
-  owner: UserProfile;
-  closedAt?: string;
-  involvedClaimant?: UserProfile;
-}
 
 export const ALL_CATEGORIES = [
   'شيف مال (أموال ونقود)',
@@ -444,8 +456,44 @@ export default function App() {
   }, []);
 
   // Navigation tabs
-  const [activeTab, setActiveTab] = useState<'home' | 'lost' | 'found' | 'safety' | 'verification' | 'dashboard' | 'backend' | 'login'>('home');
+  const [activeTab, setActiveTab] = useState<
+    | 'home'
+    | 'lost'
+    | 'found'
+    | 'safety'
+    | 'verification'
+    | 'dashboard'
+    | 'backend'
+    | 'login'
+    | 'matches'
+    | 'requests'
+    | 'chats'
+    | 'recoveries'
+    | 'notifications'
+  >('home');
 
+  // Recovery system real-time state
+  const [matches, setMatches] = useState<MatchRecord[]>([]);
+  const [contactRequests, setContactRequests] = useState<ContactRequest[]>([]);
+  const [recoveryCases, setRecoveryCases] = useState<RecoveryCase[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [blocksMade, setBlocksMade] = useState<BlockRecord[]>([]);
+  const [blocksReceived, setBlocksReceived] = useState<BlockRecord[]>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
+  const [contactModalTarget, setContactModalTarget] = useState<{
+    targetReport: ReportItem;
+    matchedReport?: ReportItem;
+    matchId?: string;
+  } | null>(null);
+  const [safetyModalTarget, setSafetyModalTarget] = useState<{
+    reportedUserId?: string;
+    caseId?: string;
+    conversationId?: string;
+    messageId?: string;
+    label: string;
+  } | null>(null);
 
   // Active theme (persisted in state)
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
@@ -604,6 +652,8 @@ export default function App() {
             eventDate: d.eventDate,
             status: d.status,
             publicDescription: d.publicDescription,
+            closedAt: d.closedAt,
+            isFirestoreBacked: true,
             owner: {
               id: d.ownerId,
               name: d.ownerName || 'مستخدم',
@@ -631,6 +681,51 @@ export default function App() {
       console.warn("Unable to attach snapshot listener:", e);
     }
   }, []);
+
+  // Real-time recovery listeners (strictly gated on authenticated user)
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setMatches([]);
+      setContactRequests([]);
+      setRecoveryCases([]);
+      setConversations([]);
+      setNotifications([]);
+      setBlocksMade([]);
+      setBlocksReceived([]);
+      return;
+    }
+
+    const uid = currentUser.id;
+    const unsubs = [
+      subscribeMatches(uid, setMatches),
+      subscribeContactRequests(uid, setContactRequests),
+      subscribeRecoveryCases(uid, setRecoveryCases),
+      subscribeConversations(uid, setConversations),
+      subscribeNotifications(uid, setNotifications),
+      subscribeBlocksMade(uid, setBlocksMade),
+      subscribeBlocksReceived(uid, setBlocksReceived),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, [currentUser?.id]);
+
+  // Smart matching auto-sync on Firestore-backed reports
+  useEffect(() => {
+    if (!currentUser?.id || !auth.currentUser?.emailVerified) return;
+    const timer = setTimeout(() => {
+      syncMatchesForCurrentUser(currentUser.id, reports, matches).catch(() => {});
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [currentUser?.id, reports]);
+
+  // Auto-close own report when a linked recovery case completes via dual confirmation
+  useEffect(() => {
+    if (!currentUser?.id || !auth.currentUser?.emailVerified) return;
+    recoveryCases
+      .filter((c) => c.status === 'completed')
+      .forEach((c) => {
+        closeOwnedReportInCase(c, currentUser.id, reports).catch(() => {});
+      });
+  }, [recoveryCases, currentUser?.id, reports]);
 
   // Modals & Action Toast state
   const [viewingProfileUser, setViewingProfileUser] = useState<UserProfile | null>(null);
@@ -800,6 +895,7 @@ export default function App() {
         eventDate: newReportData.eventDate,
         status: 'published',
         publicDescription: cleanDescription,
+        isFirestoreBacked: true,
         owner: { ...currentUser, email: '' },
       };
 
@@ -887,6 +983,55 @@ export default function App() {
               )}
             </button>
 
+            {/* Quick Notifications & Chats shortcuts when logged in */}
+            {isLoggedIn && currentUser && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('chats');
+                    setShowUserDropdown(false);
+                  }}
+                  className={`relative p-2.5 rounded-xl border transition ${
+                    isDarkMode
+                      ? 'bg-[#19231D] text-[#F0E4CC] border-[#34463A] hover:bg-[#223128]'
+                      : 'bg-[#F7F7F3] text-[#173F35] border-[#E3E7E0] hover:bg-[#F0E4CC]'
+                  }`}
+                  title="المحادثات"
+                  aria-label="المحادثات"
+                >
+                  <MessageSquare className="w-4 h-4 text-[#B99A65]" />
+                  {conversations.reduce((sum, c) => sum + (c.unreadCounts?.[currentUser.id] || 0), 0) > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#8C2727] text-white text-[10px] font-black flex items-center justify-center">
+                      {conversations.reduce((sum, c) => sum + (c.unreadCounts?.[currentUser.id] || 0), 0)}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('notifications');
+                    setShowUserDropdown(false);
+                  }}
+                  className={`relative p-2.5 rounded-xl border transition ${
+                    isDarkMode
+                      ? 'bg-[#19231D] text-[#F0E4CC] border-[#34463A] hover:bg-[#223128]'
+                      : 'bg-[#F7F7F3] text-[#173F35] border-[#E3E7E0] hover:bg-[#F0E4CC]'
+                  }`}
+                  title="الإشعارات"
+                  aria-label="الإشعارات"
+                >
+                  <Bell className="w-4 h-4 text-[#B99A65]" />
+                  {notifications.filter((n) => !n.isRead).length > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-[#8C2727] text-white text-[10px] font-black flex items-center justify-center">
+                      {notifications.filter((n) => !n.isRead).length}
+                    </span>
+                  )}
+                </button>
+              </>
+            )}
+
             {/* User Icon ONLY (No text beside it), with click dropdown */}
             {isLoggedIn ? (
               <div className="relative">
@@ -914,7 +1059,7 @@ export default function App() {
                           {currentUser?.name ? currentUser.name.slice(0, 1) : 'م'}
                         </div>
                         <div className="overflow-hidden">
-                          <p className="font-bold text-xs text-[#173F35] truncate">{currentUser?.name || 'مستخدم موثق'}</p>
+                          <p className="font-bold text-xs text-[#173F35] dark:text-[#F0E4CC] truncate">{currentUser?.name || 'مستخدم موثق'}</p>
                           <p className="text-[11px] text-[#59635D] truncate">{currentUser?.email}</p>
                         </div>
                       </div>
@@ -928,7 +1073,7 @@ export default function App() {
                         setActiveTab('dashboard');
                         setShowUserDropdown(false);
                       }}
-                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center gap-2 text-[#173F35] transition"
+                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center gap-2 text-[#173F35] dark:text-[#F0E4CC] transition"
                     >
                       <SlidersHorizontal className="w-4 h-4 text-[#B99A65]" />
                       <span>لوحة التحكم وبلاغاتي</span>
@@ -937,10 +1082,87 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => {
+                        setActiveTab('chats');
+                        setShowUserDropdown(false);
+                      }}
+                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center justify-between text-[#173F35] dark:text-[#F0E4CC] transition"
+                    >
+                      <span className="flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4 text-[#B99A65]" />
+                        <span>المحادثات</span>
+                      </span>
+                      {conversations.length > 0 && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F0E4CC] text-[#173F35] font-black">
+                          {conversations.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('matches');
+                        setShowUserDropdown(false);
+                      }}
+                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center justify-between text-[#173F35] dark:text-[#F0E4CC] transition"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-[#B99A65]" />
+                        <span>المطابقات المحتملة</span>
+                      </span>
+                      {matches.filter((m) => m.status !== 'dismissed').length > 0 && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F0E4CC] text-[#173F35] font-black">
+                          {matches.filter((m) => m.status !== 'dismissed').length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('requests');
+                        setShowUserDropdown(false);
+                      }}
+                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center justify-between text-[#173F35] dark:text-[#F0E4CC] transition"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Send className="w-4 h-4 text-[#B99A65]" />
+                        <span>طلبات التواصل</span>
+                      </span>
+                      {contactRequests.filter((r) => r.recipientId === currentUser?.id && r.status === 'pending').length > 0 && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#8C2727] text-white font-black">
+                          {contactRequests.filter((r) => r.recipientId === currentUser?.id && r.status === 'pending').length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('recoveries');
+                        setSelectedCaseId(null);
+                        setShowUserDropdown(false);
+                      }}
+                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center justify-between text-[#173F35] dark:text-[#F0E4CC] transition"
+                    >
+                      <span className="flex items-center gap-2">
+                        <History className="w-4 h-4 text-[#B99A65]" />
+                        <span>عمليات الاستعادة والسجل</span>
+                      </span>
+                      {recoveryCases.length > 0 && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F0E4CC] text-[#173F35] font-black">
+                          {recoveryCases.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
                         setShowNewReportModal(true);
                         setShowUserDropdown(false);
                       }}
-                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center gap-2 text-[#173F35] transition"
+                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center gap-2 text-[#173F35] dark:text-[#F0E4CC] transition"
                     >
                       <PlusCircle className="w-4 h-4 text-[#B99A65]" />
                       <span>أبلغ عن مفقود أو موجود</span>
@@ -952,7 +1174,7 @@ export default function App() {
                         setActiveTab('safety');
                         setShowUserDropdown(false);
                       }}
-                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center gap-2 text-[#173F35] transition"
+                      className="w-full text-right px-3 py-2.5 rounded-xl text-xs font-bold hover:bg-[#F0E4CC]/60 flex items-center gap-2 text-[#173F35] dark:text-[#F0E4CC] transition"
                     >
                       <ShieldCheck className="w-4 h-4 text-[#B99A65]" />
                       <span>إرشادات السلامة والتحقق</span>
@@ -1486,6 +1708,88 @@ export default function App() {
                 </div>
               </div>
 
+              {/* Recovery Hub Quick Access Grid */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('matches')}
+                  className={`p-4 rounded-2xl border text-right transition hover:shadow-md space-y-1.5 ${
+                    isDarkMode ? 'bg-[#19231D] border-[#34463A] hover:border-[#B99A65]' : 'bg-white border-[#E3E7E0] hover:border-[#173F35]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <Sparkles className="w-5 h-5 text-[#B99A65]" />
+                    <span className="text-lg font-black text-[#173F35] dark:text-[#F0E4CC]">
+                      {matches.filter((m) => m.status !== 'dismissed').length}
+                    </span>
+                  </div>
+                  <strong className={`block text-xs font-black ${isDarkMode ? 'text-[#F0E4CC]' : 'text-[#173F35]'}`}>
+                    المطابقات المحتملة
+                  </strong>
+                  <span className="text-[11px] text-[#59635D]">تطابقات ذكية لبلاغاتك</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('requests')}
+                  className={`p-4 rounded-2xl border text-right transition hover:shadow-md space-y-1.5 ${
+                    isDarkMode ? 'bg-[#19231D] border-[#34463A] hover:border-[#B99A65]' : 'bg-white border-[#E3E7E0] hover:border-[#173F35]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <Send className="w-5 h-5 text-[#B99A65]" />
+                    <span className="text-lg font-black text-[#8C2727]">
+                      {contactRequests.filter((r) => r.recipientId === currentUser.id && r.status === 'pending').length}
+                    </span>
+                  </div>
+                  <strong className={`block text-xs font-black ${isDarkMode ? 'text-[#F0E4CC]' : 'text-[#173F35]'}`}>
+                    طلبات التواصل
+                  </strong>
+                  <span className="text-[11px] text-[#59635D]">طلبات واردة وصادرة</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('chats')}
+                  className={`p-4 rounded-2xl border text-right transition hover:shadow-md space-y-1.5 ${
+                    isDarkMode ? 'bg-[#19231D] border-[#34463A] hover:border-[#B99A65]' : 'bg-white border-[#E3E7E0] hover:border-[#173F35]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <MessageSquare className="w-5 h-5 text-[#B99A65]" />
+                    <span className="text-lg font-black text-[#173F35] dark:text-[#F0E4CC]">
+                      {conversations.length}
+                    </span>
+                  </div>
+                  <strong className={`block text-xs font-black ${isDarkMode ? 'text-[#F0E4CC]' : 'text-[#173F35]'}`}>
+                    المحادثات الآمنة
+                  </strong>
+                  <span className="text-[11px] text-[#59635D]">مراسلة خاصة دون كشف الهوية</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCaseId(null);
+                    setActiveTab('recoveries');
+                  }}
+                  className={`p-4 rounded-2xl border text-right transition hover:shadow-md space-y-1.5 ${
+                    isDarkMode ? 'bg-[#19231D] border-[#34463A] hover:border-[#B99A65]' : 'bg-white border-[#E3E7E0] hover:border-[#173F35]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <History className="w-5 h-5 text-[#B99A65]" />
+                    <span className="text-lg font-black text-[#173F35] dark:text-[#F0E4CC]">
+                      {recoveryCases.length}
+                    </span>
+                  </div>
+                  <strong className={`block text-xs font-black ${isDarkMode ? 'text-[#F0E4CC]' : 'text-[#173F35]'}`}>
+                    عمليات الاستعادة والسجل
+                  </strong>
+                  <span className="text-[11px] text-[#59635D]">التحقق، التسليم، وسجل الإغلاق</span>
+                </button>
+              </div>
+
               {/* User's Reports List */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -1522,15 +1826,23 @@ export default function App() {
                       <div className="flex items-center gap-2 w-full md:w-auto">
                         {rep.status === 'published' ? (
                           <button
-                            onClick={() => {
-                              const updated = reports.map(r =>
-                                r.id === rep.id
-                                  ? { ...r, status: 'closed' as const, closedAt: new Date().toISOString().split('T')[0] }
-                                  : r
-                              );
-                              setReports(updated);
-                              setActionSuccessMessage('تم تأكيد استلام الغرض وإغلاق البلاغ بنجاح ✓');
-                              setTimeout(() => setActionSuccessMessage(''), 4000);
+                            onClick={async () => {
+                              try {
+                                if (rep.isFirestoreBacked) {
+                                  await closeOwnedReport(rep.id);
+                                }
+                                const updated = reports.map(r =>
+                                  r.id === rep.id
+                                    ? { ...r, status: 'closed' as const, closedAt: new Date().toISOString().split('T')[0] }
+                                    : r
+                                );
+                                setReports(updated);
+                                setActionSuccessMessage('تم تأكيد استلام الغرض وإغلاق البلاغ بنجاح ✓');
+                                setTimeout(() => setActionSuccessMessage(''), 4000);
+                              } catch (err: any) {
+                                setActionSuccessMessage(err?.message || 'تعذر إغلاق البلاغ.');
+                                setTimeout(() => setActionSuccessMessage(''), 4000);
+                              }
                             }}
                             className="w-full md:w-auto bg-[#173F35] hover:bg-[#0F2D26] text-white px-5 py-2.5 rounded-xl font-black text-xs transition flex items-center justify-center gap-1.5 shadow"
                           >
@@ -1780,6 +2092,125 @@ export default function App() {
         </main>
       )}
 
+      {/* RECOVERY HUB VIEWS (Matches, Requests, Chats, Recovery Cases, Notifications) */}
+      {activeTab === 'matches' && currentUser && (
+        <MatchesPage
+          currentUser={currentUser}
+          isDarkMode={isDarkMode}
+          matches={matches}
+          allReports={reports}
+          contactRequests={contactRequests}
+          onRefreshMatches={async () => {
+            await syncMatchesForCurrentUser(currentUser.id, reports, matches);
+          }}
+          onViewReport={(rep) => setViewingReportDetail(rep)}
+          onRequestContact={(targetReport, matchedReport, matchId) =>
+            setContactModalTarget({ targetReport, matchedReport, matchId })
+          }
+          onToast={(msg) => {
+            setActionSuccessMessage(msg);
+            setTimeout(() => setActionSuccessMessage(''), 4000);
+          }}
+          onBackHome={() => setActiveTab('home')}
+        />
+      )}
+
+      {activeTab === 'requests' && currentUser && (
+        <ContactRequestsPage
+          currentUser={currentUser}
+          isDarkMode={isDarkMode}
+          requests={contactRequests}
+          allReports={reports}
+          onAcceptedNavigateChat={(convId) => {
+            setSelectedConversationId(convId);
+            setActiveTab('chats');
+          }}
+          onToast={(msg) => {
+            setActionSuccessMessage(msg);
+            setTimeout(() => setActionSuccessMessage(''), 4000);
+          }}
+          onBackHome={() => setActiveTab('home')}
+        />
+      )}
+
+      {activeTab === 'chats' && currentUser && (
+        <ChatWorkspace
+          currentUser={currentUser}
+          isDarkMode={isDarkMode}
+          conversations={conversations}
+          recoveryCases={recoveryCases}
+          blocksMade={blocksMade}
+          blocksReceived={blocksReceived}
+          selectedConversationId={selectedConversationId}
+          onSelectConversation={setSelectedConversationId}
+          onOpenRecoveryCase={(caseId) => {
+            setSelectedCaseId(caseId);
+            setActiveTab('recoveries');
+          }}
+          onOpenSafetyReport={(target) => setSafetyModalTarget(target)}
+          onToast={(msg) => {
+            setActionSuccessMessage(msg);
+            setTimeout(() => setActionSuccessMessage(''), 4000);
+          }}
+          onBackHome={() => setActiveTab('home')}
+        />
+      )}
+
+      {activeTab === 'recoveries' && currentUser && (
+        <RecoveryCasesPage
+          currentUser={currentUser}
+          isDarkMode={isDarkMode}
+          cases={recoveryCases}
+          allReports={reports}
+          selectedCaseId={selectedCaseId}
+          onSelectCase={setSelectedCaseId}
+          onOpenChat={(caseId) => {
+            setSelectedConversationId(caseId);
+            setActiveTab('chats');
+          }}
+          onOpenSafetyReport={(caseObj) => {
+            const otherId =
+              caseObj.loserId === currentUser.id ? caseObj.finderId : caseObj.loserId;
+            setSafetyModalTarget({
+              reportedUserId: otherId,
+              caseId: caseObj.id,
+              conversationId: caseObj.id,
+              label: `بلاغ سلامة على عملية استعادة: ${caseObj.itemTitle}`,
+            });
+          }}
+          onToast={(msg) => {
+            setActionSuccessMessage(msg);
+            setTimeout(() => setActionSuccessMessage(''), 4000);
+          }}
+          onBackHome={() => setActiveTab('home')}
+        />
+      )}
+
+      {activeTab === 'notifications' && currentUser && (
+        <NotificationsPage
+          isDarkMode={isDarkMode}
+          notifications={notifications}
+          onNavigateFromNotification={(notif) => {
+            if (notif.relatedCaseId && (notif.targetTab === 'recoveries' || notif.targetTab === 'chats')) {
+              if (notif.targetTab === 'chats') {
+                setSelectedConversationId(notif.relatedCaseId);
+                setActiveTab('chats');
+              } else {
+                setSelectedCaseId(notif.relatedCaseId);
+                setActiveTab('recoveries');
+              }
+              return;
+            }
+            if (notif.targetTab === 'requests') setActiveTab('requests');
+            else if (notif.targetTab === 'matches') setActiveTab('matches');
+            else if (notif.targetTab === 'chats') setActiveTab('chats');
+            else if (notif.targetTab === 'recoveries') setActiveTab('recoveries');
+            else setActiveTab('dashboard');
+          }}
+          onBackHome={() => setActiveTab('home')}
+        />
+      )}
+
       {/* DEDICATED LOGIN & REGISTER TAB (Firebase Authentication) */}
       {activeTab === 'login' && (
         <main className="max-w-xl mx-auto px-4 py-12 md:py-16">
@@ -1988,26 +2419,47 @@ export default function App() {
 
               <div className="pt-2 flex flex-col gap-2.5">
                 {/* Contact Option - ALWAYS ABOVE CLOSE REPORT */}
-                <button
-                  onClick={() => {
-                    const msg = viewingReportDetail.kind === 'lost'
-                      ? `تم بدء طلب تواصل آمن مع صاحب البلاغ (${viewingReportDetail.owner.name}).`
-                      : `تم بدء طلب تواصل آمن مع الشخص الذي وجده (${viewingReportDetail.owner.name}).`;
-                    setActionSuccessMessage(msg);
-                    setViewingReportDetail(null);
-                    setTimeout(() => setActionSuccessMessage(''), 4000);
-                  }}
-                  className="w-full bg-[#173F35] hover:bg-[#0F2D26] text-white py-3.5 rounded-xl font-black text-sm transition flex items-center justify-center gap-2 shadow"
-                >
-                  <MessageSquare className="w-4 h-4 text-[#F0E4CC]" />
-                  <span>
-                    {viewingReportDetail.kind === 'lost'
-                      ? 'تواصل مع صاحب البلاغ'
-                      : 'تواصل مع الشخص الذي وجده'}
-                  </span>
-                </button>
+                {viewingReportDetail.owner.id !== currentUser?.id ? (
+                  <button
+                    onClick={() => {
+                      const target = viewingReportDetail;
+                      setViewingReportDetail(null);
+                      if (!isLoggedIn || !currentUser || !auth.currentUser) {
+                        setActiveTab('login');
+                        setActionSuccessMessage('سجّل الدخول أولاً لإرسال طلب تواصل آمن.');
+                        setTimeout(() => setActionSuccessMessage(''), 4000);
+                        return;
+                      }
+                      if (!auth.currentUser.emailVerified) {
+                        setActionSuccessMessage('يرجى تفعيل بريدك الإلكتروني أولاً قبل إرسال طلبات التواصل.');
+                        setTimeout(() => setActionSuccessMessage(''), 4000);
+                        return;
+                      }
+                      setContactModalTarget({ targetReport: target });
+                    }}
+                    className="w-full bg-[#173F35] hover:bg-[#0F2D26] text-white py-3.5 rounded-xl font-black text-sm transition flex items-center justify-center gap-2 shadow"
+                  >
+                    <MessageSquare className="w-4 h-4 text-[#F0E4CC]" />
+                    <span>
+                      {viewingReportDetail.kind === 'lost'
+                        ? 'طلب التواصل مع صاحب البلاغ'
+                        : 'طلب التواصل مع الشخص الذي وجده'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setViewingReportDetail(null);
+                      setActiveTab('matches');
+                    }}
+                    className="w-full bg-[#173F35] hover:bg-[#0F2D26] text-white py-3.5 rounded-xl font-black text-sm transition flex items-center justify-center gap-2 shadow"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#B99A65]" />
+                    <span>عرض المطابقات المحتملة لهذا البلاغ</span>
+                  </button>
+                )}
 
-                {/* Close Report Option */}
+                {/* Close Report Option (Only for report owner) */}
                 {viewingReportDetail.status === 'closed' ? (
                   <div className={`p-4 rounded-2xl border space-y-1.5 ${
                     isDarkMode ? 'bg-[#141D17] border-[#B99A65]/50' : 'bg-[#F0E4CC]/70 border-[#B99A65]'
@@ -2020,36 +2472,37 @@ export default function App() {
                       أُغلق البلاغ بعد إتمام التسليم والمطابقة بنجاح.
                     </p>
                   </div>
-                ) : (
+                ) : currentUser && viewingReportDetail.owner.id === currentUser.id ? (
                   <button
-                    onClick={() => {
-                      const updatedReports = reports.map(r =>
-                        r.id === viewingReportDetail.id
-                          ? {
-                              ...r,
-                              status: 'closed' as const,
-                              closedAt: new Date().toISOString().split('T')[0],
-                              involvedClaimant: {
-                                id: 'usr-claimant',
-                                name: 'مستخدم متواصل',
-                                email: '',
-                                isVerified: true,
-                                dateJoined: '',
+                    onClick={async () => {
+                      try {
+                        if (viewingReportDetail.isFirestoreBacked) {
+                          await closeOwnedReport(viewingReportDetail.id);
+                        }
+                        const updatedReports = reports.map(r =>
+                          r.id === viewingReportDetail.id
+                            ? {
+                                ...r,
+                                status: 'closed' as const,
+                                closedAt: new Date().toISOString().split('T')[0],
                               }
-                            }
-                          : r
-                      );
-                      setReports(updatedReports);
-                      setViewingReportDetail(null);
-                      setActionSuccessMessage('تم تأكيد استلام الغرض وإغلاق البلاغ بنجاح ✓');
-                      setTimeout(() => setActionSuccessMessage(''), 4500);
+                            : r
+                        );
+                        setReports(updatedReports);
+                        setViewingReportDetail(null);
+                        setActionSuccessMessage('تم تأكيد استلام الغرض وإغلاق البلاغ بنجاح ✓');
+                        setTimeout(() => setActionSuccessMessage(''), 4500);
+                      } catch (err: any) {
+                        setActionSuccessMessage(err?.message || 'تعذر إغلاق البلاغ.');
+                        setTimeout(() => setActionSuccessMessage(''), 4500);
+                      }
                     }}
                     className="w-full bg-[#B99A65] hover:bg-[#A38550] text-[#173F35] py-3.5 rounded-xl font-black text-sm transition flex items-center justify-center gap-2 shadow"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>تأكيد استلام الغرض وإغلاق البلاغ ✓</span>
                   </button>
-                )}
+                ) : null}
                 {/* Share Button - Copy Direct Link */}
                 <button
                   onClick={() => {
@@ -2340,6 +2793,53 @@ export default function App() {
           </div>
         </div>
       )}
+
+      {/* MODAL: SEND PRIVACY-PRESERVING CONTACT REQUEST */}
+      <ContactRequestModal
+        isOpen={Boolean(contactModalTarget)}
+        isDarkMode={isDarkMode}
+        targetReport={contactModalTarget?.targetReport || null}
+        matchedReportTitle={contactModalTarget?.matchedReport?.title}
+        onClose={() => setContactModalTarget(null)}
+        onSubmit={async (note) => {
+          if (!currentUser || !contactModalTarget) return;
+          await sendContactRequest({
+            currentUser,
+            targetReport: contactModalTarget.targetReport,
+            matchedReport: contactModalTarget.matchedReport,
+            matchId: contactModalTarget.matchId,
+            initialNote: note,
+          });
+          setActionSuccessMessage('تم إرسال طلب التواصل الآمن! يمكنك متابعة حالته من صفحة طلبات التواصل.');
+          setTimeout(() => setActionSuccessMessage(''), 4500);
+        }}
+      />
+
+      {/* MODAL: SAFETY REPORT */}
+      <SafetyReportModal
+        isOpen={Boolean(safetyModalTarget)}
+        isDarkMode={isDarkMode}
+        targetLabel={safetyModalTarget?.label || ''}
+        onClose={() => setSafetyModalTarget(null)}
+        onSubmit={async (payload) => {
+          if (!safetyModalTarget) return;
+          await submitSafetyReport({
+            reportedUserId: safetyModalTarget.reportedUserId,
+            caseId: safetyModalTarget.caseId,
+            conversationId: safetyModalTarget.conversationId,
+            messageId: safetyModalTarget.messageId,
+            reason: payload.reason,
+            details: payload.details,
+            severity: payload.severity,
+          });
+          setActionSuccessMessage(
+            payload.severity === 'high'
+              ? 'تم إرسال البلاغ الخطير وتعليق المحادثة مؤقتاً لحين المراجعة.'
+              : 'تم استلام بلاغ السلامة بنجاح.'
+          );
+          setTimeout(() => setActionSuccessMessage(''), 4500);
+        }}
+      />
 
       {/* FOOTER */}
       <footer className={`border-t py-10 text-xs transition-colors ${isDarkMode ? 'bg-[#19231D] border-[#34463A] text-[#A6B2A9]' : 'bg-white border-[#E3E7E0] text-[#59635D]'}`}>
