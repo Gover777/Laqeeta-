@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>خريطة لقيتة التفاعلية | البنية الهندسية ومسار الاستعادة</title>
+  <meta name="description" content="خريطة تفاعلية تشرح البنية الهندسية لمنصة لقيتة، ارتباط المكونات بالخدمات وقاعدة البيانات، ومسار الاستعادة الآمنة ذي المراحل الثماني." />
+  <style>
+    @font-face {
+      font-family: 'Tajarib';
+      src: url('/fonts/tajarib-regular.otf') format('opentype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Tajarib';
+      src: url('/fonts/tajarib-medium.otf') format('opentype');
+      font-weight: 500;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Tajarib';
+      src: url('/fonts/tajarib-bold.otf') format('opentype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --bg-canvas: #F8F9F7;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F3EE;
+      --bg-node-active: #EFF4F1;
+      --text-primary: #18231D;
+      --text-secondary: #536058;
+      --text-muted: #707D75;
+      --border-hairline: #DDE2DA;
+      --border-strong: #BFC8BA;
+      --accent-green: #173F35;
+      --accent-green-hover: #0F2D26;
+      --accent-gold: #B99A65;
+      --accent-sand: #F0E4CC;
+      --edge-default: #C8D1C4;
+      --edge-active: #173F35;
+      --edge-secondary: #B99A65;
+      --status-ok: #16A34A;
+      --status-warn: #D97706;
+      --shadow-subtle: 0 1px 2px rgba(23, 63, 53, 0.05);
+      --radius-lg: 12px;
+      --radius-md: 8px;
+      --font-sans: 'Tajarib', system-ui, -apple-system, sans-serif;
+      --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+    }
+
+    html.dark {
+      --bg-canvas: #111914;
+      --bg-surface: #18221C;
+      --bg-subtle: #1F2B23;
+      --bg-node-active: #223329;
+      --text-primary: #F2EFE6;
+      --text-secondary: #BCC7BF;
+      --text-muted: #8FA094;
+      --border-hairline: #2C3B31;
+      --border-strong: #3E5245;
+      --accent-green: #3A8E74;
+      --accent-green-hover: #4AA689;
+      --accent-gold: #D3B277;
+      --accent-sand: #2A352D;
+      --edge-default: #334439;
+      --edge-active: #57B898;
+      --edge-secondary: #D3B277;
+      --shadow-subtle: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font-family: inherit;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
+    /* 3-Zone Top Bar Contract */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      padding: 14px 28px;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .brand-link {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      overflow-x: auto;
+    }
+
+    .nav-tab {
+      background: transparent;
+      border: none;
+      padding: 6px 2px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border-bottom: 2px solid transparent;
+      transition: color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+      text-decoration: none;
+    }
+
+    .nav-tab:hover {
+      color: var(--text-primary);
+    }
+
+    .nav-tab.is-active {
+      color: var(--text-primary);
+      font-weight: 700;
+      border-bottom-color: var(--accent-green);
+    }
+
+    .primary-cta {
+      padding: 9px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #FFFFFF;
+      background-color: var(--accent-green);
+      border: 1px solid transparent;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .primary-cta:hover {
+      background-color: var(--accent-green-hover);
+    }
+
+    /* Workspace Toolbar (Filters, Search, Theme) */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 28px;
+      background-color: var(--bg-canvas);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+    }
+
+    .seg-btn {
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 150ms, color 150ms;
+    }
+
+    .seg-btn.is-active {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      font-weight: 700;
+      box-shadow: var(--shadow-subtle);
+    }
+
+    .search-input {
+      width: 260px;
+      max-width: 100%;
+      padding: 8px 14px;
+      font-size: 13px;
+      color: var(--text-primary);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      outline: none;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent-green);
+    }
+
+    .tool-btn {
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 150ms, background-color 150ms;
+    }
+
+    .tool-btn:hover {
+      border-color: var(--border-strong);
+      background-color: var(--bg-subtle);
+    }
+
+    /* Main Split Layout */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      min-height: calc(100vh - 122px);
+    }
+
+    .canvas-shell {
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .canvas-header {
+      padding: 20px 28px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-primary);
+      text-wrap: balance;
+    }
+
+    .page-subtitle {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--text-secondary);
+      max-width: 68ch;
+    }
+
+    .zoom-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Guided Tour Banner */
+    .tour-bar {
+      margin: 0 28px 12px;
+      padding: 14px 18px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .tour-bar.is-open {
+      display: flex;
+    }
+
+    .tour-meta {
+      font-size: 12px;
+      color: var(--accent-gold);
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+
+    .tour-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .tour-desc {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* Map Viewport */
+    .map-viewport {
+      position: relative;
+      flex: 1;
+      overflow: auto;
+      padding: 12px 28px 36px;
+      cursor: grab;
+    }
+
+    .map-viewport:active {
+      cursor: grabbing;
+    }
+
+    .map-stage {
+      position: relative;
+      transform-origin: top right;
+      transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+      min-width: 1020px;
+    }
+
+    .edge-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .edge-path {
+      fill: none;
+      stroke: var(--edge-default);
+      stroke-width: 1.5;
+      transition: stroke 160ms, stroke-width 160ms, opacity 160ms;
+    }
+
+    .edge-path.is-dimmed {
+      opacity: 0.2;
+    }
+
+    .edge-path.is-outgoing {
+      stroke: var(--edge-active);
+      stroke-width: 2.5;
+      opacity: 1;
+    }
+
+    .edge-path.is-incoming {
+      stroke: var(--edge-secondary);
+      stroke-width: 2.5;
+      stroke-dasharray: 5 4;
+      opacity: 1;
+    }
+
+    .columns-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(220px, 1fr));
+      gap: 28px;
+      align-items: start;
+    }
+
+    .layer-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .layer-heading {
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .layer-name {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .layer-summary {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .node-card {
+      width: 100%;
+      text-align: right;
+      padding: 16px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-subtle);
+      cursor: pointer;
+      transition: border-color 150ms, background-color 150ms, transform 150ms, opacity 150ms;
+    }
+
+    .node-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+
+    .node-card.is-selected {
+      background-color: var(--bg-node-active);
+      border-color: var(--accent-green);
+      box-shadow: 0 0 0 1px var(--accent-green);
+    }
+
+    .node-card.is-related {
+      border-color: var(--accent-gold);
+    }
+
+    .node-card.is-dimmed {
+      opacity: 0.32;
+    }
+
+    .node-kicker {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .node-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .node-plain {
+      margin: 6px 0 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .node-path {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Sidebar Inspector */
+    .inspector {
+      background-color: var(--bg-surface);
+      border-right: 1px solid var(--border-hairline);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      overflow-y: auto;
+    }
+
+    .inspector-section {
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .inspector-section:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .inspector-label {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .inspector-title {
+      margin: 0 0 6px;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .inspector-meta {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    .inspector-desc {
+      margin: 0;
+      font-size: 14px;
+      color: var(--text-secondary);
+      line-height: 1.7;
+    }
+
+    .detail-list {
+      margin: 0;
+      padding: 0 18px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .relation-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 9px 12px;
+      margin-bottom: 6px;
+      text-align: right;
+      font-size: 13px;
+      color: var(--text-primary);
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+    }
+
+    .relation-btn:hover {
+      border-color: var(--accent-green);
+    }
+
+    /* Alternative Views (Lifecycle & Security/CLI) */
+    .panel-view {
+      display: none;
+      padding: 24px 28px 48px;
+      max-width: 1120px;
+    }
+
+    .panel-view.is-active {
+      display: block;
+    }
+
+    .stages-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .stage-card {
+      padding: 18px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      cursor: pointer;
+      text-align: right;
+      transition: border-color 150ms, background-color 150ms;
+    }
+
+    .stage-card.is-selected {
+      border-color: var(--accent-green);
+      background-color: var(--bg-node-active);
+    }
+
+    .stage-detail-box {
+      margin-top: 24px;
+      padding: 24px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+    }
+
+    .audit-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .audit-table th,
+    .audit-table td {
+      padding: 14px 16px;
+      text-align: right;
+      font-size: 13.5px;
+      border-bottom: 1px solid var(--border-hairline);
+      vertical-align: top;
+    }
+
+    .audit-table th {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      background-color: var(--bg-subtle);
+    }
+
+    .status-ok {
+      color: var(--status-ok);
+      font-weight: 700;
+    }
+
+    .code-box {
+      margin-top: 12px;
+      padding: 14px 16px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-md);
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      direction: ltr;
+      text-align: left;
+      overflow-x: auto;
+      color: var(--text-primary);
+      line-height: 1.6;
+    }
+
+    .empty-state {
+      padding: 36px;
+      text-align: center;
+      color: var(--text-secondary);
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-lg);
+    }
+
+    @media (max-width: 1080px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .inspector {
+        border-right: none;
+        border-top: 1px solid var(--border-hairline);
+      }
+      .topbar {
+        gap: 16px;
+        padding: 12px 16px;
+      }
+      .toolbar, .canvas-header, .map-viewport, .panel-view {
+        padding-right: 16px;
+        padding-left: 16px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Zone 1, 2, 3 Top Bar -->
+  <header class="topbar">
+    <a href="#map" class="brand-link" onclick="switchView('map'); return false;">خريطة لقيتة التفاعلية</a>
+
+    <nav class="nav-links" aria-label="التنقل الرئيسي">
+      <button type="button" class="nav-tab is-active" data-view="map" onclick="switchView('map')">الخريطة الهندسية</button>
+      <button type="button" class="nav-tab" data-view="lifecycle" onclick="switchView('lifecycle')">مسار الاستعادة</button>
+      <button type="button" class="nav-tab" data-view="security" onclick="switchView('security')">الحماية والنشر</button>
+      <a href="/" class="nav-tab">العودة إلى لقيتة</a>
+    </nav>
+
+    <button type="button" class="primary-cta" onclick="startTour()">بدء الجولة التفاعلية</button>
+  </header>
+
+  <!-- Workspace Toolbar -->
+  <section class="toolbar" aria-label="أدوات التصفية والبحث">
+    <div class="toolbar-group">
+      <div class="segmented" role="tablist" aria-label="تصفية الطبقات">
+        <button type="button" class="seg-btn is-active" data-layer="all" onclick="setLayerFilter('all')">الكل (<span class="tabular">14</span>)</button>
+        <button type="button" class="seg-btn" data-layer="ui" onclick="setLayerFilter('ui')">الواجهة</button>
+        <button type="button" class="seg-btn" data-layer="engine" onclick="setLayerFilter('engine')">المحرك والخدمات</button>
+        <button type="button" class="seg-btn" data-layer="data" onclick="setLayerFilter('data')">قاعدة البيانات والأمان</button>
+        <button type="button" class="seg-btn" data-layer="edge" onclick="setLayerFilter('edge')">الحافة والخادم</button>
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <input
+        type="search"
+        id="searchInput"
+        class="search-input"
+        placeholder="ابحث عن ملف، مجموعة Firestore، أو وظيفة..."
+        oninput="setSearchQuery(this.value)"
+      />
+      <button type="button" class="tool-btn" id="themeToggleBtn" onclick="toggleTheme()">الوضع الداكن</button>
+    </div>
+  </section>
+
+  <!-- VIEW 1: Architecture Map + Inspector -->
+  <main class="workspace" id="view-map">
+    <section class="canvas-shell">
+      <div class="canvas-header">
+        <div>
+          <h1 class="page-title">كيف يعمل مشروع لقيتة من الداخل</h1>
+          <p class="page-subtitle">
+            اضغط على أي بطاقة لعرض وظيفتها بلغة واضحة ومسارها الفعلي في الشيفرة، وتتبع الأسهم الرابطة بين الواجهة ومحرك التطابق وقواعد الأمان.
+          </p>
+        </div>
+
+        <div class="zoom-controls">
+          <button type="button" class="tool-btn tabular" onclick="adjustZoom(-0.1)" aria-label="تصغير">− تصغير</button>
+          <button type="button" class="tool-btn tabular" id="zoomResetBtn" onclick="resetZoom()">100%</button>
+          <button type="button" class="tool-btn tabular" onclick="adjustZoom(0.1)" aria-label="تكبير">+ تكبير</button>
+        </div>
+      </div>
+
+      <!-- Guided Tour Bar -->
+      <div class="tour-bar" id="tourBar">
+        <div>
+          <div class="tour-meta tabular" id="tourStepMeta">الخطوة 1 من 7</div>
+          <h2 class="tour-title" id="tourStepTitle"></h2>
+          <p class="tour-desc" id="tourStepDesc"></p>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="tool-btn" onclick="prevTourStep()">السابق</button>
+          <button type="button" class="primary-cta" onclick="nextTourStep()" id="tourNextBtn">التالي</button>
+          <button type="button" class="tool-btn" onclick="closeTour()">إغلاق</button>
+        </div>
+      </div>
+
+      <div class="map-viewport" id="mapViewport">
+        <div class="map-stage" id="mapStage">
+          <svg class="edge-layer" id="edgeSvg" aria-hidden="true"></svg>
+          <div class="columns-grid" id="columnsGrid"></div>
+        </div>
+        <div class="empty-state" id="mapEmptyState" style="display: none;">
+          لا توجد مكونات مطابقة للبحث الحالي. <button type="button" class="tool-btn" onclick="resetFilters()">إعادة ضبط التصفية</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" id="inspectorPanel" aria-label="تفاصيل المكون المحدد"></aside>
+  </main>
+
+  <!-- VIEW 2: 8-Stage Recovery Lifecycle -->
+  <section class="panel-view" id="view-lifecycle">
+    <h1 class="page-title">المسار التفاعلي لعملية الاستعادة (<span class="tabular">8</span> مراحل)</h1>
+    <p class="page-subtitle">
+      لا تتوقف منصة لقيتة عند نشر البلاغ؛ بل تنقل الفاقد والواجد عبر ثماني مراحل منضبطة تضمن التحقق من الملكية وعدم كشف البيانات الخاصة. اختر أي مرحلة لمعرفة الشروط والملفات المسؤولة عنها.
+    </p>
+
+    <div class="stages-grid" id="stagesGrid"></div>
+    <div class="stage-detail-box" id="stageDetailBox"></div>
+  </section>
+
+  <!-- VIEW 3: Security & CLI Floorplan Guide -->
+  <section class="panel-view" id="view-security">
+    <h1 class="page-title">فحص البنية والأمان وتشغيل أداة Floorplan محلياً</h1>
+    <p class="page-subtitle">
+      ملخص عملي لضوابط الأمان المفعّلة فعلياً داخل المشروع، بالإضافة إلى أوامر تشغيل مستودع <span class="mono">haydenschmitty/floorplan</span> محلياً على جهازك بعد تصدير المشروع.
+    </p>
+
+    <table class="audit-table">
+      <thead>
+        <tr>
+          <th>البند الأمني / المعماري</th>
+          <th>آلية التنفيذ الفعلية في لقيتة</th>
+          <th>الحالة</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>عزل البيانات الشخصية (<span class="mono">PII</span>)</td>
+          <td>تُحفظ بيانات البريد في <span class="mono">/users/{userId}</span> للمالك فقط مع منع السرد (<span class="mono">allow list: if false</span>)، وتستخدم الدالة <span class="mono">toPublicAlias</span> لإزالة أي إيميل أو هاتف من الأسماء الظاهرة.</td>
+          <td class="status-ok">مفعّل</td>
+        </tr>
+        <tr>
+          <td>تشفير رمز الاستلام المؤقت</td>
+          <td>يولّد النظام رمزاً من 6 أرقام عشوائياً ويحفظ تجزئته باستخدام <span class="mono">SHA-256 + salt</span>، ويعزل مستند الرمز في <span class="mono">/recoveryCases/{caseId}/secrets</span> بعيداً عن المسلّم مع حد أقصى لمحاولات الإدخال.</td>
+          <td class="status-ok">مفعّل</td>
+        </tr>
+        <tr>
+          <td>حظر المواقع السكنية الخاصة</td>
+          <td>ترفض الدالة <span class="mono">containsSensitiveHomeAddress</span> إدخال عناوين الشقق أو المنازل في ترتيب التسليم وتفرض الأماكن العامة أو الجهات الرسمية.</td>
+          <td class="status-ok">مفعّل</td>
+        </tr>
+        <tr>
+          <td>اتصال Firestore داخل الشبكات والـ iFrame</td>
+          <td>تم تفعيل <span class="mono">experimentalAutoDetectLongPolling: true</span> في <span class="mono">src/firebase.ts</span> لتجاوز تعليق WebChannel وحل خطأ <span class="mono">code=unavailable</span>.</td>
+          <td class="status-ok">مفعّل</td>
+        </tr>
+        <tr>
+          <td>حماية الحافة على Cloudflare</td>
+          <td>يحول <span class="mono">worker.mjs</span> الطلبات إلى HTTPS، ويضيف رؤوس CSP وHSTS، ويحجب الوصول المباشر إلى <span class="mono">.env</span> و<span class="mono">bun.lock</span> و<span class="mono">package.json</span> وملفات <span class="mono">.sqlite3</span>.</td>
+          <td class="status-ok">مفعّل</td>
+        </tr>
+        <tr>
+          <td>توافق بناء Cloudflare عبر Bun</td>
+          <td>ملف <span class="mono">bun.lock</span> متزامن بالكامل مع <span class="mono">package.json</span> وخالٍ من <span class="mono">@types/express</span>، ويجتاز <span class="mono">bun install --frozen-lockfile</span>.</td>
+          <td class="status-ok">جاهز للتصدير</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="stage-detail-box">
+      <h2 class="inspector-title">تشغيل إضافة <span class="mono">haydenschmitty/floorplan</span> على جهازك (اختياري)</h2>
+      <p class="inspector-desc">
+        الأداة التي أرسلت رابطها مخصصة للعمل كإضافة داخل Claude Code أو Codex على جهازك المحلي بعد تصدير مستودع لقيتة من GitHub. يمكنك تثبيتها وتشغيلها عبر الأوامر التالية:
+      </p>
+      <div class="code-box">
+claude plugin marketplace add haydenschmitty/floorplan
+claude plugin install floorplan@floorplan
+# أو لبيئة Codex:
+codex plugin marketplace add haydenschmitty/floorplan
+codex plugin add floorplan@floorplan
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const LAYERS = [
+      { id: 'ui', name: 'الواجهة والمكونات', summary: 'تطبيق React 19 والخريطة ونوافذ الاستعادة' },
+      { id: 'engine', name: 'المحرك والخدمات', summary: 'المطابقة العربية والسياسات وتدفق Firestore' },
+      { id: 'data', name: 'البيانات والأمان', summary: 'Firebase Auth وFirestore Rules والمخطط' },
+      { id: 'edge', name: 'الحافة والخادم البديل', summary: 'Cloudflare Worker وخادم Django المرجعي' }
+    ];
+
+    const NODES = [
+      {
+        id: 'app',
+        layer: 'ui',
+        kicker: 'الواجهة الرئيسية',
+        title: 'نواة تطبيق لقيتة وخريطة حضرموت',
+        plain: 'يدير التبويبات الـ 13، عرض البلاغات، نموذج الإبلاغ، وخريطة حضرموت التفاعلية.',
+        path: 'src/App.tsx',
+        details: [
+          'يدير صفحات: الرئيسية، المفقودات، الموجودات، لوحة المستخدم، التحقق، السلامة، والمطابقات.',
+          'يتضمن مكون ReportsMap لحساب إحداثيات مديريات حضرموت (المكلا، سيئون، الشحر، تريم، شبام، دوعن، القطن).',
+          'يستقبل التحديثات الفورية للمطابقات والطلبات والمحادثات والتنبيهات عبر الاشتراكات اللحظية.'
+        ],
+        deps: ['hubPages', 'chatWorkspace', 'modals', 'recoveryService', 'firebase']
+      },
+      {
+        id: 'hubPages',
+        layer: 'ui',
+        kicker: 'بوابات المستخدم',
+        title: 'صفحات المطابقات والطلبات والتنبيهات',
+        plain: 'يعرض قوائم التطابق المقترحة، طلبات التواصل الواردة والصادرة، وحالات الاستعادة.',
+        path: 'src/components/RecoveryHubPages.tsx',
+        details: [
+          'يضم MatchesPage لعرض أسباب التطابق ومستواه (تطابق مرتفع / محتمل / يحتاج مراجعة).',
+          'يضم ContactRequestsPage لقبول أو رفض طلب التواصل أو إلغائه.',
+          'يضم RecoveryCasesPage وNotificationsPage لمتابعة التقدم والتنبيهات.'
+        ],
+        deps: ['recoveryService', 'types']
+      },
+      {
+        id: 'chatWorkspace',
+        layer: 'ui',
+        kicker: 'المراسلة الفورية',
+        title: 'مساحة المحادثة الآمنة',
+        plain: 'غرفة محادثة خاصة فورية بين الفاقد والواجد مع رسائل نظامية توثق كل خطوة.',
+        path: 'src/components/ChatWorkspace.tsx',
+        details: [
+          'تعرض قائمة المحادثات والرسائل غير المقروءة بأسماء مستعارة دون كشف البريد أو الهاتف.',
+          'ترسل وتقرأ الرسائل لحظياً وتدمج لوحة تفاصيل حالة الاستعادة بجانب المحادثة.',
+          'تدعم الإبلاغ عن إساءة أو حظر الطرف الآخر مباشرة عند أي سلوك مريب.'
+        ],
+        deps: ['caseDetail', 'modals', 'recoveryService']
+      },
+      {
+        id: 'caseDetail',
+        layer: 'ui',
+        kicker: 'الاستعادة والتحقق',
+        title: 'لوحة مراحل الاستعادة والتحقق والتسليم',
+        plain: 'يدير الانتقال عبر المراحل الـ 8، أسئلة إثبات الملكية، ترتيب التسليم، ورمز الاستلام.',
+        path: 'src/components/RecoveryCaseDetail.tsx',
+        details: [
+          'يعرض شريط التقدم للمراحل الثماني وشروط الانتقال لكل مرحلة.',
+          'يسمح للواجد بطرح أسئلة ملكية سرية وللفاقد بالإجابة عليها واعتمادها.',
+          'يدير اقتراح مكان تسليم عام وموعد، ثم إصدار والتحقق من الرمز المؤقت والتأكيد المزدوج.'
+        ],
+        deps: ['recoveryService', 'recoveryPolicy', 'types']
+      },
+      {
+        id: 'modals',
+        layer: 'ui',
+        kicker: 'النوافذ التفاعلية',
+        title: 'نوافذ طلب التواصل والإبلاغ الأمني',
+        plain: 'يتيح إرسال طلب تواصل أولي مشروط بضوابط الخصوصية أو رفع بلاغ إساءة.',
+        path: 'src/components/RecoveryModals.tsx',
+        details: [
+          'ContactRequestModal يمنع إرسال الأرقام أو الحسابات الشخصية في الرسالة الأولى.',
+          'SafetyReportModal يتيح تصنيف المخالفة (احتيال، طلب بيانات شخصية، تسليم غير آمن، إلخ) مع خيار الحظر الفوري.'
+        ],
+        deps: ['recoveryService', 'types']
+      },
+      {
+        id: 'matching',
+        layer: 'engine',
+        kicker: 'محرك الذكاء',
+        title: 'خوارزمية التطابق العربي الذكي',
+        plain: 'يقارن بلاغات المفقودات والموجودات لتقدير التطابق اعتماداً على الدلالات والمكان والوقت.',
+        path: 'src/services/matching.ts',
+        details: [
+          'تطبع النصوص العربية (توحيد الألف والتاء المربوطة والياء وحذف التشكيل والكلمات الشائعة).',
+          'تحسب نقاط التشابه عبر: التصنيف (28 نقطة)، الكلمات المفتاحية للعنوان والوصف، المحافظة والمديرية، والتقارب الزمني.',
+          'تمنع مطابقة بلاغين لنفس المالك ولا تعرض نسباً مئوية مضللة.'
+        ],
+        deps: ['types']
+      },
+      {
+        id: 'recoveryPolicy',
+        layer: 'engine',
+        kicker: 'القواعد والسياسات',
+        title: 'سياسات الخصوصية والتشفير والانتقال',
+        plain: 'ينقي الأسماء، يمنع عناوين المنازل، يولّد رمز الـ 6 أرقام ويشفّره بـ SHA-256.',
+        path: 'src/services/recoveryPolicy.ts',
+        details: [
+          'toPublicAlias يزيل البريد الإلكتروني وأرقام الهواتف من الاسم المعروض.',
+          'containsSensitiveHomeAddress تمنع إدخال أرقام الشقق والمنازل في مكان التسليم.',
+          'canTransitionRecoveryStage تفرض إجابة سؤالين على الأقل قبل التسليم، والتحقق من الرمز قبل الإغلاق.'
+        ],
+        deps: ['types']
+      },
+      {
+        id: 'recoveryService',
+        layer: 'engine',
+        kicker: 'الطبقة التنفيذية',
+        title: 'خدمة إدارة عمليات الاستعادة في Firestore',
+        plain: 'ينفذ جميع العمليات الفعلية: الطلبات، إنشاء المحادثات، حفظ الأسئلة، إصدار الرمز، والحظر.',
+        path: 'src/services/recoveryService.ts',
+        details: [
+          'يتأكد من تسجيل الدخول وتفعيل البريد الإلكتروني عبر assertVerifiedAuth قبل أي كتابة.',
+          'ينشئ مستند الحالة والمحادثة معاً عند قبول طلب التواصل ويوثق كل انتقال برسالة نظامية.',
+          'يفصل سر رمز الاستلام في مجموعة فرعية محمية لإبقائه محجوباً عن المسلّم حتى وقت التسليم.'
+        ],
+        deps: ['matching', 'recoveryPolicy', 'firebase', 'types']
+      },
+      {
+        id: 'types',
+        layer: 'engine',
+        kicker: 'العقود والأنواع',
+        title: 'تعريفات الكيانات والمراحل الثماني',
+        plain: 'يوحد هيكل البيانات بين الواجهة والخدمات وقائمة الفئات الحساسة.',
+        path: 'src/types/recovery.ts',
+        details: [
+          'يحدد مصفوفة RECOVERY_STAGES بالمراحل الثماني وترتيبها وشروطها.',
+          'يعرّف الفئات الحساسة مثل الوثائق الرسمية والأموال والمجوهرات لتشديد التوجيه نحو الجهات المعتمدة.'
+        ],
+        deps: []
+      },
+      {
+        id: 'firebase',
+        layer: 'data',
+        kicker: 'الاتصال والمصادقة',
+        title: 'عميل Firebase Auth وFirestore',
+        plain: 'يربط الواجهة بالمصادقة وقاعدة البيانات السحابية مع آلية long-polling لمنع انقطاع الاتصال.',
+        path: 'src/firebase.ts',
+        details: [
+          'يستخدم initializeFirestore مع experimentalAutoDetectLongPolling: true لتجاوز قيود البروكسي وiFrame.',
+          'يوفر تسجيل الدخول عبر Google والبريد الإلكتروني مع التحقق من تفعيل البريد.'
+        ],
+        deps: ['blueprint']
+      },
+      {
+        id: 'rules',
+        layer: 'data',
+        kicker: 'قواعد الأمان',
+        title: 'قواعد حماية Firestore الصارمة',
+        plain: 'تمنع قراءة بيانات المستخدمين أو المحادثات أو أسرار التسليم إلا للأطراف المخولين والمفعلين.',
+        path: 'firestore.rules',
+        details: [
+          'تفرض allow list: if false على /users/{userId} لحماية الخصوصية.',
+          'تتحقق من isBlocked لمنع المراسلة أو إرسال الطلبات بين المستخدمين المحظورين.',
+          'تمنع التلاعب بمرحلة الحالة أو اعتماد تأكيد الطرف الآخر نيابة عنه.'
+        ],
+        deps: ['blueprint']
+      },
+      {
+        id: 'blueprint',
+        layer: 'data',
+        kicker: 'مخطط البيانات',
+        title: 'مخطط كيانات Firestore (14 مجموعة)',
+        plain: 'يصف هيكل المجموعات من البلاغات والمطابقات وحتى الإشعارات وسجلات الحظر.',
+        path: 'firebase-blueprint.json',
+        details: [
+          'يشمل: users، reports، matches، contactRequests، recoveryCases، secrets، conversations، participants، messages.',
+          'يشمل أيضاً: ownershipVerifications، handovers، notifications، safetyReports، blocks.'
+        ],
+        deps: []
+      },
+      {
+        id: 'worker',
+        layer: 'edge',
+        kicker: 'أمن الحافة',
+        title: 'وكيل Cloudflare Worker الأمني',
+        plain: 'يفحص كل طلب وارد على النطاق، يفرض HTTPS، ويحجب الملفات الحساسة قبل الوصول للخلفية.',
+        path: 'worker.mjs',
+        details: [
+          'يحجب أنماط المسارات الحساسة مثل .env و.git و.sqlite3 وpackage.json وbun.lock.',
+          'يضيف رؤوس HSTS وCSP وX-Frame-Options: DENY ويزيل ترويسات التمرير القابلة للتزوير.'
+        ],
+        deps: ['django']
+      },
+      {
+        id: 'django',
+        layer: 'edge',
+        kicker: 'الخلفية المرجعية',
+        title: 'خادم Django 5 وإعدادات Render',
+        plain: 'نسخة خادم بايثون الكاملة المتاحة للاستضافة على Render عبر ملف render.yaml.',
+        path: 'laqeeta/backend/core/urls.py',
+        details: [
+          'يضم أكثر من 30 مساراً للبلاغات، لوحة المشرف، المحادثات، التقييمات، وإعادة تعيين كلمة المرور.',
+          'يتكامل مع ملف render.yaml لإعداد متغيرات البيئة وتشغيل Gunicorn وPostgreSQL.'
+        ],
+        deps: []
+      }
+    ];
+
+    const TOUR_STEPS = [
+      {
+        nodeId: 'app',
+        title: '1. نشر البلاغ والخريطة المحلية',
+        desc: 'ينشر المستخدم بلاغ مفقود أو موجود في App.tsx ليظهر في القوائم وخريطة مديريات حضرموت دون تخزين بيانات شخصية في البلاغ.'
+      },
+      {
+        nodeId: 'matching',
+        title: '2. تحليل التطابق العربي التلقائي',
+        desc: 'يقارن matching.ts البلاغات المنشورة من حيث التصنيف والكلمات المفتاحية العربية والمدينة والتاريخ ويحفظ التطابقات المؤهلة.'
+      },
+      {
+        nodeId: 'modals',
+        title: '3. إرسال طلب تواصل آمن',
+        desc: 'يرسل المستخدم طلب تواصل أولي عبر RecoveryModals.tsx مع تنبيهه بعدم مشاركة أرقام الهواتف أو الحسابات الخارجية.'
+      },
+      {
+        nodeId: 'recoveryService',
+        title: '4. فتح الحالة والمحادثة عند القبول',
+        desc: 'عند موافقة الطرف الآخر، ينشئ recoveryService.ts قضية استعادة ومحادثة خاصة في Firestore ويوثق الانتقال برسالة نظامية.'
+      },
+      {
+        nodeId: 'chatWorkspace',
+        title: '5. المحادثة الخاصة وطرح الأسئلة',
+        desc: 'يتواصل الطرفان داخل ChatWorkspace.tsx بأسماء مستعارة، ويمكنهما الإبلاغ أو الحظر فوراً عند أي سلوك غير آمن.'
+      },
+      {
+        nodeId: 'caseDetail',
+        title: '6. إثبات الملكية ورمز الاستلام المشفّر',
+        desc: 'يجيب الفاقد عن سؤالين سريين على الأقل، ثم يُتفق على مكان عام، ويُصدر رمز من 6 أرقام مشفّر بـ SHA-256 مع تأكيد مزدوج لإغلاق الحالة.'
+      },
+      {
+        nodeId: 'rules',
+        title: '7. التحقق الإلزامي على مستوى القاعدة',
+        desc: 'تضمن firestore.rules عدم قراءة المحادثات أو أسرار الرمز من أي طرف ثالث وتطبق قيود الحظر وتفعيل البريد على السحابة.'
+      }
+    ];
+
+    const STAGES_DATA = [
+      { order: 1, key: 'potential_match', title: 'مطابقة محتملة', files: ['src/services/matching.ts', 'src/components/RecoveryHubPages.tsx'], collection: '/matches/{matchId}', desc: 'رصد تشابه تقديري في التصنيف والكلمات والمكان والوقت بين بلاغ مفقود وبلاغ موجود دون تأكيد الملكية بعد.' },
+      { order: 2, key: 'contact_requested', title: 'طلب التواصل', files: ['src/components/RecoveryModals.tsx', 'src/services/recoveryService.ts'], collection: '/contactRequests/{requestId}', desc: 'إرسال طلب تعارف منضبط بحد أقصى للمحاولات المرفوضة ومنع الطلبات عند وجود حظر بين الطرفين.' },
+      { order: 3, key: 'contact_accepted', title: 'قبول التواصل', files: ['src/components/RecoveryHubPages.tsx', 'src/services/recoveryService.ts'], collection: '/recoveryCases/{caseId}', desc: 'موافقة مستقبل الطلب تفتح قضية الاستعادة وتربطها آلياً بغرفة محادثة خاصة وسجل مراحل.' },
+      { order: 4, key: 'chatting', title: 'المحادثة الخاصة', files: ['src/components/ChatWorkspace.tsx', 'firestore.rules'], collection: '/conversations/{conversationId}/messages/{id}', desc: 'تبادل رسائل فورية داخل منصة لقيتة دون كشف البريد أو رقم الهاتف، مع حماية القواعد للمشاركين فقط.' },
+      { order: 5, key: 'verification', title: 'التحقق من الملكية', files: ['src/components/RecoveryCaseDetail.tsx', 'src/services/recoveryPolicy.ts'], collection: '/ownershipVerifications/{caseId}', desc: 'طرح أسئلة عن علامات سرية غير منشورة في البلاغ؛ يشترط إجابة سؤالين على الأقل واعتمادهما قبل التسليم.' },
+      { order: 6, key: 'handover_arranged', title: 'ترتيب التسليم', files: ['src/components/RecoveryCaseDetail.tsx', 'src/services/recoveryPolicy.ts'], collection: '/handovers/{caseId}', desc: 'تحديد مكان عام أو جهة رسمية أو شؤون طلاب وموعد محدد، مع منع عناوين المنازل الخاصة تماماً.' },
+      { order: 7, key: 'handover_confirmation', title: 'تأكيد التسليم والرمز', files: ['src/components/RecoveryCaseDetail.tsx', 'firestore.rules'], collection: '/recoveryCases/{caseId}/secrets/{id}', desc: 'يصدر الفاقد رمزاً مؤقتاً من 6 أرقام ويُدخله المسلّم عند اللقاء، وتُفحص التجزئة المشفرة بعدد محاولات محدود.' },
+      { order: 8, key: 'completed', title: 'اكتمال الاستعادة', files: ['src/services/recoveryService.ts', 'src/App.tsx'], collection: '/reports/{reportId} & /recoveryCases/{caseId}', desc: 'بعد تأكيد المستلم والمسلّم معاً تُغلق الحالة وتُحدث البلاغات المرتبطة إلى مغلقة مع حفظ سجل التدقيق.' }
+    ];
+
+    let state = {
+      view: 'map',
+      layerFilter: 'all',
+      search: '',
+      selectedNodeId: 'app',
+      zoom: 1,
+      tourIndex: -1,
+      selectedStageOrder: 1
+    };
+
+    const nodeMap = Object.fromEntries(NODES.map((n) => [n.id, n]));
+
+    function getIncomingIds(targetId) {
+      return NODES.filter((n) => n.deps.includes(targetId)).map((n) => n.id);
+    }
+
+    function matchesFilter(node) {
+      const layerMatch = state.layerFilter === 'all' || node.layer === state.layerFilter;
+      const q = state.search.trim().toLowerCase();
+      if (!q) return layerMatch;
+      const hay = `${node.title} ${node.plain} ${node.path} ${node.kicker} ${node.details.join(' ')}`.toLowerCase();
+      return layerMatch && hay.includes(q);
+    }
+
+    function renderColumns() {
+      const grid = document.getElementById('columnsGrid');
+      const empty = document.getElementById('mapEmptyState');
+      const stage = document.getElementById('mapStage');
+
+      const visibleNodes = NODES.filter(matchesFilter);
+      if (visibleNodes.length === 0) {
+        stage.style.display = 'none';
+        empty.style.display = 'block';
+        return;
+      }
+      stage.style.display = 'block';
+      empty.style.display = 'none';
+
+      const selected = nodeMap[state.selectedNodeId];
+      const relatedSet = new Set([
+        state.selectedNodeId,
+        ...(selected ? selected.deps : []),
+        ...getIncomingIds(state.selectedNodeId)
+      ]);
+
+      grid.innerHTML = LAYERS.map((layer) => {
+        const layerNodes = NODES.filter((n) => n.layer === layer.id && matchesFilter(n));
+        if (state.layerFilter !== 'all' && layer.id !== state.layerFilter && layerNodes.length === 0) {
+          return '';
+        }
+        return `
+          <div class="layer-col">
+            <div class="layer-heading">
+              <h2 class="layer-name">${layer.name}</h2>
+              <p class="layer-summary">${layer.summary}</p>
+            </div>
+            ${layerNodes.map((node) => {
+              const isSelected = node.id === state.selectedNodeId;
+              const isRelated = !isSelected && relatedSet.has(node.id);
+              const isDimmed = state.selectedNodeId && !relatedSet.has(node.id);
+              return `
+                <button
+                  type="button"
+                  class="node-card ${isSelected ? 'is-selected' : ''} ${isRelated ? 'is-related' : ''} ${isDimmed ? 'is-dimmed' : ''}"
+                  data-node-id="${node.id}"
+                  onclick="selectNode('${node.id}')"
+                >
+                  <div class="node-kicker">${node.kicker}</div>
+                  <h3 class="node-title">${node.title}</h3>
+                  <p class="node-plain">${node.plain}</p>
+                  <span class="node-path mono">${node.path}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }).join('');
+
+      requestAnimationFrame(drawEdges);
+    }
+
+    function drawEdges() {
+      const svg = document.getElementById('edgeSvg');
+      const stage = document.getElementById('mapStage');
+      if (!svg || !stage || stage.style.display === 'none') return;
+
+      const stageRect = stage.getBoundingClientRect();
+      const scale = state.zoom || 1;
+      const width = stage.scrollWidth;
+      const height = stage.scrollHeight;
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.style.width = `${width}px`;
+      svg.style.height = `${height}px`;
+
+      const paths = [];
+      NODES.forEach((source) => {
+        const srcEl = stage.querySelector(`[data-node-id="${source.id}"]`);
+        if (!srcEl) return;
+        const srcRect = srcEl.getBoundingClientRect();
+        const sx = (srcRect.left - stageRect.left) / scale;
+        const sy = (srcRect.top + srcRect.height / 2 - stageRect.top) / scale;
+
+        source.deps.forEach((targetId) => {
+          const tgtEl = stage.querySelector(`[data-node-id="${targetId}"]`);
+          if (!tgtEl) return;
+          const tgtRect = tgtEl.getBoundingClientRect();
+          const tx = (tgtRect.right - stageRect.left) / scale;
+          const ty = (tgtRect.top + tgtRect.height / 2 - stageRect.top) / scale;
+
+          // If both nodes are in the same column, connect bottom/side cleanly
+          const sameColumn = Math.abs(srcRect.left - tgtRect.left) < 40;
+          let d = '';
+          if (sameColumn) {
+            const xEdge = (srcRect.left - stageRect.left) / scale + 10;
+            const y1 = (srcRect.bottom - stageRect.top) / scale;
+            const y2 = (tgtRect.top - stageRect.top) / scale;
+            const bend = 26;
+            d = `M ${xEdge} ${y1} C ${xEdge - bend} ${(y1 + y2) / 2}, ${xEdge - bend} ${(y1 + y2) / 2}, ${xEdge} ${y2}`;
+          } else {
+            const dx = (tx - sx) * 0.45;
+            d = `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx} ${ty}`;
+          }
+
+          let cls = 'edge-path';
+          if (state.selectedNodeId) {
+            if (source.id === state.selectedNodeId) {
+              cls += ' is-outgoing';
+            } else if (targetId === state.selectedNodeId) {
+              cls += ' is-incoming';
+            } else {
+              cls += ' is-dimmed';
+            }
+          }
+          paths.push(`<path class="${cls}" d="${d}" />`);
+        });
+      });
+
+      svg.innerHTML = paths.join('');
+    }
+
+    function renderInspector() {
+      const panel = document.getElementById('inspectorPanel');
+      const node = nodeMap[state.selectedNodeId] || NODES[0];
+      const layer = LAYERS.find((l) => l.id === node.layer);
+      const outgoing = node.deps.map((id) => nodeMap[id]).filter(Boolean);
+      const incoming = getIncomingIds(node.id).map((id) => nodeMap[id]).filter(Boolean);
+
+      panel.innerHTML = `
+        <div class="inspector-section">
+          <p class="inspector-label">تفاصيل المكون المختار</p>
+          <h2 class="inspector-title">${node.title}</h2>
+          <div class="inspector-meta">
+            <span>${layer ? layer.name : ''}</span>
+            <span aria-hidden="true"> · </span>
+            <span class="mono">${node.path}</span>
+          </div>
+          <p class="inspector-desc">${node.plain}</p>
+        </div>
+
+        <div class="inspector-section">
+          <p class="inspector-label">ماذا يفعل فعلياً داخل النظام</p>
+          <ul class="detail-list">
+            ${node.details.map((d) => `<li>${d}</li>`).join('')}
+          </ul>
+        </div>
+
+        <div class="inspector-section">
+          <p class="inspector-label">يعتمد على (<span class="tabular">${outgoing.length}</span>)</p>
+          ${outgoing.length === 0
+            ? '<p class="inspector-desc">طبقة أساسية مستقلة لا تستدعي مكونات أخرى.</p>'
+            : outgoing.map((dep) => `
+              <button type="button" class="relation-btn" onclick="selectNode('${dep.id}')">
+                <span>${dep.title}</span>
+                <span class="mono" style="font-size:11px;color:var(--text-muted)">${dep.path}</span>
+              </button>
+            `).join('')}
+        </div>
+
+        <div class="inspector-section">
+          <p class="inspector-label">تستخدمه المكونات التالية (<span class="tabular">${incoming.length}</span>)</p>
+          ${incoming.length === 0
+            ? '<p class="inspector-desc">نقطة واجهة عليا يتفاعل معها المستخدم مباشرة.</p>'
+            : incoming.map((src) => `
+              <button type="button" class="relation-btn" onclick="selectNode('${src.id}')">
+                <span>${src.title}</span>
+                <span class="mono" style="font-size:11px;color:var(--text-muted)">${src.path}</span>
+              </button>
+            `).join('')}
+        </div>
+      `;
+    }
+
+    function renderLifecycle() {
+      const grid = document.getElementById('stagesGrid');
+      const detail = document.getElementById('stageDetailBox');
+      const active = STAGES_DATA.find((s) => s.order === state.selectedStageOrder) || STAGES_DATA[0];
+
+      grid.innerHTML = STAGES_DATA.map((stage) => `
+        <button
+          type="button"
+          class="stage-card ${stage.order === active.order ? 'is-selected' : ''}"
+          onclick="selectStage(${stage.order})"
+        >
+          <div class="node-kicker tabular">المرحلة ${stage.order} من 8 · <span class="mono">${stage.key}</span></div>
+          <h3 class="node-title">${stage.title}</h3>
+          <p class="node-plain" style="margin-bottom:0">${stage.desc}</p>
+        </button>
+      `).join('');
+
+      detail.innerHTML = `
+        <div class="inspector-meta tabular">المرحلة ${active.order} · المسار في قاعدة البيانات: <span class="mono">${active.collection}</span></div>
+        <h2 class="inspector-title">${active.title}</h2>
+        <p class="inspector-desc">${active.desc}</p>
+        <p class="inspector-label" style="margin-top:16px">الملفات المسؤولة عن تنفيذ هذه المرحلة:</p>
+        <div class="toolbar-group">
+          ${active.files.map((f) => `<span class="tool-btn mono" style="cursor:default">${f}</span>`).join('')}
+        </div>
+      `;
+    }
+
+    function selectNode(id) {
+      state.selectedNodeId = id;
+      renderColumns();
+      renderInspector();
+    }
+
+    function selectStage(order) {
+      state.selectedStageOrder = order;
+      renderLifecycle();
+    }
+
+    function setLayerFilter(layer) {
+      state.layerFilter = layer;
+      document.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.layer === layer);
+      });
+      renderColumns();
+    }
+
+    function setSearchQuery(q) {
+      state.search = q;
+      renderColumns();
+    }
+
+    function resetFilters() {
+      state.layerFilter = 'all';
+      state.search = '';
+      document.getElementById('searchInput').value = '';
+      setLayerFilter('all');
+    }
+
+    function switchView(view) {
+      state.view = view;
+      document.querySelectorAll('.nav-tab[data-view]').forEach((tab) => {
+        tab.classList.toggle('is-active', tab.dataset.view === view);
+      });
+      document.getElementById('view-map').style.display = view === 'map' ? 'grid' : 'none';
+      document.getElementById('view-lifecycle').classList.toggle('is-active', view === 'lifecycle');
+      document.getElementById('view-security').classList.toggle('is-active', view === 'security');
+      if (view === 'map') {
+        requestAnimationFrame(drawEdges);
+      }
+    }
+
+    function adjustZoom(delta) {
+      state.zoom = Math.min(1.3, Math.max(0.7, Number((state.zoom + delta).toFixed(2))));
+      applyZoom();
+    }
+
+    function resetZoom() {
+      state.zoom = 1;
+      applyZoom();
+    }
+
+    function applyZoom() {
+      const stage = document.getElementById('mapStage');
+      stage.style.transform = `scale(${state.zoom})`;
+      document.getElementById('zoomResetBtn').textContent = `${Math.round(state.zoom * 100)}%`;
+      requestAnimationFrame(drawEdges);
+    }
+
+    function startTour() {
+      switchView('map');
+      resetFilters();
+      state.tourIndex = 0;
+      applyTourStep();
+    }
+
+    function applyTourStep() {
+      const bar = document.getElementById('tourBar');
+      if (state.tourIndex < 0 || state.tourIndex >= TOUR_STEPS.length) {
+        bar.classList.remove('is-open');
+        return;
+      }
+      const step = TOUR_STEPS[state.tourIndex];
+      bar.classList.add('is-open');
+      document.getElementById('tourStepMeta').textContent = `جولة في بنية لقيتة · الخطوة ${state.tourIndex + 1} من ${TOUR_STEPS.length}`;
+      document.getElementById('tourStepTitle').textContent = step.title;
+      document.getElementById('tourStepDesc').textContent = step.desc;
+      document.getElementById('tourNextBtn').textContent = state.tourIndex === TOUR_STEPS.length - 1 ? 'إنهاء الجولة' : 'التالي';
+      selectNode(step.nodeId);
+    }
+
+    function nextTourStep() {
+      if (state.tourIndex >= TOUR_STEPS.length - 1) {
+        closeTour();
+        return;
+      }
+      state.tourIndex += 1;
+      applyTourStep();
+    }
+
+    function prevTourStep() {
+      if (state.tourIndex > 0) {
+        state.tourIndex -= 1;
+        applyTourStep();
+      }
+    }
+
+    function closeTour() {
+      state.tourIndex = -1;
+      document.getElementById('tourBar').classList.remove('is-open');
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('themeToggleBtn').textContent = isDark ? 'الوضع النهاري' : 'الوضع الداكن';
+    }
+
+    // Drag-to-scroll on map viewport
+    (function enableDragPan() {
+      const vp = document.getElementById('mapViewport');
+      let isDown = false;
+      let startX = 0;
+      let startY = 0;
+      let scrollLeft = 0;
+      let scrollTop = 0;
+
+      vp.addEventListener('mousedown', (e) => {
+        if (e.target.closest('button')) return;
+        isDown = true;
+        startX = e.pageX - vp.offsetLeft;
+        startY = e.pageY - vp.offsetTop;
+        scrollLeft = vp.scrollLeft;
+        scrollTop = vp.scrollTop;
+      });
+      window.addEventListener('mouseup', () => { isDown = false; });
+      vp.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        const x = e.pageX - vp.offsetLeft;
+        const y = e.pageY - vp.offsetTop;
+        vp.scrollLeft = scrollLeft - (x - startX);
+        vp.scrollTop = scrollTop - (y - startY);
+      });
+    })();
+
+    window.addEventListener('resize', () => requestAnimationFrame(drawEdges));
+
+    // Initial render
+    renderColumns();
+    renderInspector();
+    renderLifecycle();
+  </script>
+</body>
+</html>
